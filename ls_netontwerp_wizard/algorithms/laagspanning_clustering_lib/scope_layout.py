@@ -10,7 +10,7 @@ from uuid import uuid4
 from qgis.PyQt.QtCore import Qt, QVariant
 from qgis.PyQt.QtGui import QColor, QFont
 from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransform, QgsFeature, QgsField, QgsGeometry,
-    QgsCoordinateReferenceSystem, QgsLayoutItemLabel, QgsLayoutItemLegend, QgsLayoutItemMap,
+    QgsCoordinateReferenceSystem, QgsExpression, QgsLayoutItemLabel, QgsLayoutItemLegend, QgsLayoutItemMap,
     QgsLayoutItemMapGrid, QgsLayoutItemPage, QgsLayoutPoint, QgsLayoutSize, QgsLegendStyle,
     QgsLineSymbol, QgsMarkerSymbol, QgsPalLayerSettings, QgsPrintLayout,
     QgsMessageLog, QgsProperty, QgsProviderRegistry, QgsReadWriteContext, QgsRectangle,
@@ -272,27 +272,144 @@ def _point_coords(layer, geometry, project, target_crs):
         return None
 
 
+def _pastel(color):
+    """Use the same 30% color / 70% white blend as Clustering overzicht."""
+    rgb = QColor(color)
+    if not rgb.isValid():
+        rgb = QColor("#94a3b8")
+    return "#" + "".join(f"{round(component * .3 + 255 * .7):02x}"
+                         for component in (rgb.red(), rgb.green(), rgb.blue()))
+
+
+SCOPE_TABLE_HEADER = (
+    '<tr style="background-color:#eeeeee"><th>Nr</th><th>Station</th><th>kVA</th>'
+    '<th>Aantal</th><th>Belast A</th><th>Max A</th><th>Benut %</th></tr>'
+)
+LEGACY_SCOPE_HEADERS = (
+    '<th>Station</th><th>Aantal</th><th>Ontwerp A</th>',
+    '<th>Station</th><th>kVA</th><th>Aantal</th><th>Ontwerp A</th>',
+)
+
+
 def _recolor_scope_table(table, colors):
-    """Update only the generated swatches, not user-edited columns or formulas."""
+    """Recolor generated rows (or older swatches), preserving their data."""
     if not isinstance(table, QgsLayoutItemLabel):
         return False
     original = table.text()
-    if not any(header in original for header in (
-            '<th>Station</th><th>Aantal</th><th>Ontwerp A</th>',
-            '<th>Station</th><th>kVA</th><th>Aantal</th><th>Ontwerp A</th>')):
+    if SCOPE_TABLE_HEADER in original:
+        pattern = re.compile(r'(<tr style="background-color:)[^"]+("><td>[^<]*</td><td>)([^<]*)(</td>)')
+        def substitute(match):
+            station = html.unescape(match.group(3))
+            value = "#94a3b8" if station == "Geen station gekoppeld" else colors.get(station)
+            if value is None:
+                return match.group(0)
+            return match.group(1) + _pastel(value) + match.group(2) + match.group(3) + match.group(4)
+    elif any(header in original for header in LEGACY_SCOPE_HEADERS):
+        pattern = re.compile(r'(<td bgcolor=")[^"]+(">&nbsp;</td><td>)([^<]*)(</td>)')
+        def substitute(match):
+            station = html.unescape(match.group(3))
+            value = "#94a3b8" if station == "Geen station gekoppeld" else colors.get(station)
+            if value is None:
+                return match.group(0)
+            return match.group(1) + value + match.group(2) + match.group(3) + match.group(4)
+    else:
         return False
-    pattern = re.compile(r'(<td bgcolor=")[^"]+(">&nbsp;</td><td>)([^<]*)(</td>)')
-    def substitute(match):
-        station = html.unescape(match.group(3))
-        value = "#94a3b8" if station == "Geen station gekoppeld" else colors.get(station)
-        if value is None:
-            return match.group(0)
-        return match.group(1) + value + match.group(2) + match.group(3) + match.group(4)
     changed = pattern.sub(substitute, original)
     if changed != original:
         table.setText(changed)
         return True
     return False
+
+
+def _scope_table_colors(points, stations):
+    """Use the actual map colors, including stations with zero connections."""
+    colors = _scope_marker_colors(points)
+    renderer = stations.renderer()
+    symbol = renderer.symbol() if hasattr(renderer, "symbol") else None
+    if symbol is None or not symbol.symbolLayerCount():
+        return colors
+    prop = symbol.symbolLayer(0).dataDefinedProperties().property(QgsSymbolLayer.Property.FillColor)
+    expression = QgsExpression(prop.expressionString()) if prop.isActive() and prop.expressionString() else None
+    context = stations.createExpressionContext()
+    for feature in stations.getFeatures():
+        name = text(feature["Station"])
+        if not name or name in colors:
+            continue
+        context.setFeature(feature)
+        color = QColor(str(expression.evaluate(context))) if expression is not None else symbol.color()
+        if not color.isValid():
+            color = symbol.color()
+        colors[name] = color.name()
+    return colors
+
+
+def ensure_scope_station_table(layout, points, stations, *, force=False):
+    """Upgrade the generated Scope table without altering frozen source data.
+
+    Counts and loads are aggregated from the original Scope connections, not
+    the optimized Cluster assignments. The nominal maximum is kVA / .69,
+    matching the clustering engine. Unknown currents/capacity stay unknown.
+    """
+    table = layout.itemById("scope_stationsoverzicht")
+    if not isinstance(table, QgsLayoutItemLabel):
+        return False
+    if not force and (layout.customProperty("LSNetontwerp/scope_table_version", "") == "1"
+                      or not any(header in table.text() for header in LEGACY_SCOPE_HEADERS)):
+        return False
+    colors = _scope_table_colors(points, stations)
+    capacities = {}
+    names = set()
+    kva_index = field(stations, "KVA")
+    for feature in stations.getFeatures():
+        name = text(feature["Station"])
+        if not name:
+            continue
+        names.add(name)
+        value = feature[kva_index] if kva_index >= 0 else None
+        try:
+            kva = float(value) if not QgsVariantUtils.isNull(value) else None
+            if kva is not None and (not math.isfinite(kva) or kva <= 0):
+                kva = None
+        except (TypeError, ValueError):
+            kva = None
+        capacities.setdefault(name, set()).add(kva)
+    unlinked = False
+    for feature in points.getFeatures():
+        name = text(feature["Station"])
+        if name:
+            names.add(name)
+        else:
+            unlinked = True
+    lines = []
+    # Keep the visual order stable; unlinked connections are not a station.
+    for index, station in enumerate(sorted(names) + ([""] if unlinked else []), 1):
+        escaped = station.replace("'", "''")
+        condition = f'coalesce("Station", \'\') = \'{escaped}\''
+        count = f"aggregate('{points.id()}', 'count', $id, {condition})"
+        load = f"coalesce(aggregate('{points.id()}', 'sum', \"Ontwerp_A\", {condition}), 0)"
+        missing = f"aggregate('{points.id()}', 'count', $id, ({condition}) AND \"Ontwerp_A\" IS NULL)"
+        load_text = f"[% CASE WHEN {missing} > 0 THEN '—' ELSE format_number({load}, 1) END %]"
+        known = capacities.get(station, set())
+        kva = next(iter(known)) if len(known) == 1 else None
+        capacity = _format_scope_kva(kva) if station else "—"
+        if kva is not None:
+            maximum = kva / 0.23 / 3.0
+            max_text = f"[% format_number({maximum!r}, 1) %]"
+            utilization = (f"[% CASE WHEN {missing} > 0 THEN '—' "
+                           f"ELSE format_number(({load}) / {maximum!r} * 100, 1) END %]")
+        else:
+            max_text = utilization = "—"
+        number = str(index) if station else "—"
+        fill = _pastel(colors.get(station, "#94a3b8"))
+        lines.append(f'<tr style="background-color:{fill}"><td>{number}</td>'
+                     f'<td>{html.escape(station or "Geen station gekoppeld")}</td>'
+                     f'<td>{html.escape(capacity)}</td><td>[% {count} %]</td>'
+                     f'<td>{load_text}</td><td>{max_text}</td><td>{utilization}</td></tr>')
+    table.setText('<table width="100%" border="1" cellspacing="0" cellpadding="0" '
+                  'style="font-family:Arial; font-size:6pt; border-color:#7d7d7d;">'
+                  + SCOPE_TABLE_HEADER + ''.join(lines) + '</table>')
+    layout.setCustomProperty("LSNetontwerp/scope_table_version", "1")
+    return True
 
 
 def ensure_scope_color_contrast(project, points, stations, table=None):
@@ -672,11 +789,6 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
         raise RuntimeError("De bestaande Scope-stations konden niet worden voorbereid.")
     stations.updateExtents()
     displayed_stations = {text(feature["Station"]) for feature in rows if text(feature["Station"])}
-    capacities = {}
-    for feature in rows:
-        name = text(feature["Station"])
-        if name:
-            capacities.setdefault(name, set()).add(_format_scope_kva(feature["KVA"]))
     stations = snapshot(project, stations, path, "stations_scope", False)
     stations.setCustomProperty("LSNetontwerp/scope_role", "stations")
     stations.setCustomProperty("LSNetontwerp/scope_station_snapshot_version", "2")
@@ -688,7 +800,7 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
     stations.renderer().setSymbol(symbol)
     ensure_scope_station_labels(stations)
     configure_layout_style(stations, symbol_scale=.7)
-    _, scope_colors = ensure_scope_color_contrast(project, points, stations)
+    ensure_scope_color_contrast(project, points, stations)
     root = project.layerTreeRoot()
     group = root.findGroup("Scope - bestaande situatie")
     if group is None:
@@ -718,23 +830,8 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
         table.attemptMove(QgsLayoutPoint(324.5, 26.0))
         table.attemptResize(QgsLayoutSize(86.0, 137.0))
         scope.addLayoutItem(table)
-    # A compact station key replaces the design table. Values are live in the
-    # frozen snapshot, independent of later edits to the cluster result.
-    lines = []
-    import html
-    for station in sorted(stations_seen | displayed_stations) + [""]:
-        escaped = station.replace("'", "''")
-        condition = f'coalesce("Station", \'\') = \'{escaped}\''
-        count = f"aggregate('{points.id()}', 'count', $id, {condition})"
-        load = f"aggregate('{points.id()}', 'sum', \"Ontwerp_A\", {condition})"
-        fill = (scope_colors.get(station, color(station).name()) if station else "#94a3b8")
-        known = capacities.get(station, set())
-        capacity = (next(iter(known)) if len(known) == 1 else "Onbekend") if station else "—"
-        lines.append(f'<tr><td bgcolor="{fill}">&nbsp;</td><td>{html.escape(station or "Geen station gekoppeld")}</td>'
-            f'<td>{html.escape(capacity)}</td><td>[% {count} %]</td><td>[% format_number({load}, 1) %]</td></tr>')
-    table.setText('<table width="100%" border="1" cellspacing="0" cellpadding="0" style="font-family:Arial;font-size:6pt">'
-        '<tr><th></th><th>Station</th><th>kVA</th><th>Aantal</th><th>Ontwerp A</th></tr>' + ''.join(lines) + '</table>')
     table.setId("scope_stationsoverzicht")
+    ensure_scope_station_table(scope, points, stations, force=True)
     legend = scope.itemById("legenda")
     legend.setLinkedMap(map_item)
     legend.model().rootGroup().removeAllChildren()

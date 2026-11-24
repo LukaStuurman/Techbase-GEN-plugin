@@ -2,9 +2,11 @@
 
 Ontwikkeling in draft PR #29: [hergebruik, afzonderlijke nieuwe 150Al-richtingen en actuele vrijgavebeperkingen](PLANNED_150AL_VALIDATION.md). De Den Dungen-clustering in deze behoudmodus is nog niet volledig gevalideerd.
 
-## Laatste versie: 1.33.8
+## Laatste versie: 1.33.9
 
-[Download de QGIS-plugin](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/download/v1.33.8/ls_netontwerp_wizard-1.33.8.zip) · [Release](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.8)
+[Download de QGIS-plugin](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/download/v1.33.9/ls_netontwerp_wizard-1.33.9.zip) · [Release](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.9)
+
+**Nieuw in 1.33.9:** het Scope-stationsoverzicht volgt de clustering-layout met volledig gekleurde pastelrijen en de kolommen Nr, Station, kVA, Aantal, Belast A, Max A en Benut %. De waarden volgen de oorspronkelijke stationskoppelingen en de Scope-momentopname. [Wijzigingen](ls_netontwerp_wizard/RELEASE_NOTES.md).
 
 **Nieuw in 1.33.8:** bij elk bestaand station in de Scope staan de trafocapaciteit in kVA op de kaart en in het stationsoverzicht. De eerdere clustering- en projectherstelfixes blijven behouden. [Wijzigingen](ls_netontwerp_wizard/RELEASE_NOTES.md).
 

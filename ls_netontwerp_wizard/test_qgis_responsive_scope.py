@@ -137,6 +137,13 @@ def test_scope():
     assert all(value.startswith("#") for value in colors.values())
     unchanged, _ = ensure_scope_color_contrast(project, points, stations, table)
     assert not unchanged, "migration must not reapply or overwrite later manual style"
+    from ls_netontwerp_wizard.algorithms.laagspanning_clustering_lib.scope_layout import (
+        SCOPE_TABLE_HEADER, _pastel, _recolor_scope_table)
+    table.setText('<table>' + SCOPE_TABLE_HEADER
+                  + '<tr style="background-color:#ffffff"><td>1</td><td>A</td><td>630</td><td>2</td><td>17,4</td><td>913</td><td>1,9</td></tr></table>')
+    assert _recolor_scope_table(table, colors)
+    assert f'<tr style="background-color:{_pastel(colors["A"])}"><td>1</td><td>A</td>' in table.text()
+    assert '<td>630</td><td>2</td><td>17,4</td><td>913</td><td>1,9</td>' in table.text()
 
 
 if __name__ == "__main__":
