@@ -6341,6 +6341,16 @@ def main(_automatic_retry: bool = False) -> None:
             "Na het negeren van lege/ongeldige trafocapaciteiten blijft geen "
             "geldig bestaand station over"
         )
+    station_names = stations["Stationsnaa"].fillna("").astype(str).str.strip()
+    if station_names.eq("").any():
+        raise ValueError("Een actief station heeft geen stationsnaam; kies een gevulde stationsnaamkolom.")
+    duplicate_names = station_names[station_names.duplicated(keep=False)].unique()
+    if len(duplicate_names):
+        raise ValueError(
+            "Actieve stationsnamen zijn niet uniek: " + ", ".join(duplicate_names)
+            + ". Controleer dubbele bronstations of kies de juiste stationsnaamkolom."
+        )
+    stations["Stationsnaa"] = station_names
     if station_enclosures is not None and not station_enclosures.empty:
         valid_station_names = {
             normalize_link_id(value) for value in stations["Stationsnaa"]
@@ -6734,6 +6744,9 @@ def main(_automatic_retry: bool = False) -> None:
     for point_index, key in enumerate(point_node_indices):
         key_to_points[int(key)].append(point_index)
     groups = list(key_to_points.values())
+    if PRESERVE_EXISTING_DIRECTIONS:
+        from ls_netontwerp_wizard.existing_locked_clustering import original_connection_units
+        groups = original_connection_units(point_node_indices, original_info, points=points)
     point_to_unit = np.empty(len(points), dtype=int)
     unit_xy = np.empty((len(groups), 2), dtype=float)
     unit_load = np.empty(len(groups), dtype=float)
@@ -6950,7 +6963,7 @@ def main(_automatic_retry: bool = False) -> None:
             "en echte Kabel Subgroep-tracés verbonden."
         )
     else:
-        legacy_new_labels = sorted(
+        legacy_candidate_labels = sorted(
             {
                 label
                 for label in unit_legacy
@@ -6958,24 +6971,51 @@ def main(_automatic_retry: bool = False) -> None:
             },
             key=lambda value: int(re.search(r"\d+", value).group()),
         )
+        legacy_new_labels: list[str] = []
         candidate_nodes: list[tuple[float, float]] = []
         candidate_node_indices: list[int] = []
-        for label in legacy_new_labels:
+        # A candidate sharing a source node makes direct Voronoi invalid even
+        # when the extra station is unnecessary. All candidate paths must use
+        # distinct, currently unoccupied nodes in the demand's own component.
+        used_candidate_indices = set(int(index) for index in station_node_indices)
+
+        def unused_candidate_near(xy_value, component_node_index):
+            component = int(graph_component_by_node_index[int(component_node_index)])
+            indices = regular_indices_by_component.get(component)
+            site_tree = regular_trees_by_component.get(component)
+            if indices is None or site_tree is None:
+                return None
+            count = 1
+            while True:
+                _distance, local_indices = site_tree.query(np.asarray(xy_value, dtype=float), k=count)
+                for local_index in np.atleast_1d(local_indices):
+                    index = int(indices[int(local_index)])
+                    if index not in used_candidate_indices:
+                        return index
+                if count == len(indices):
+                    return None
+                count = min(len(indices), count * 2)
+
+        for label in legacy_candidate_labels:
             mask = unit_legacy_array == label
             median = weighted_geometric_median(unit_xy[mask], unit_load[mask])
             representative = int(np.flatnonzero(mask)[0])
-            nearest = regular_graph_index_near(
+            nearest = unused_candidate_near(
                 median, unit_node_indices[representative]
             )
+            if nearest is None:
+                log(f"Kandidaat {label}: geen afzonderlijke vrije kabelknoop beschikbaar.")
+                continue
+            legacy_new_labels.append(label)
             candidate_node_indices.append(nearest)
             candidate_nodes.append(node_list[nearest])
+            used_candidate_indices.add(nearest)
             log(f"Kandidaat {label}: kabelknoop {candidate_nodes[-1]}")
 
         # When GebiedLabel falls back to the existing Station assignment, create
         # candidate sites inside every overloaded/missing station area. This puts
         # new roots on the cable branches that actually need capacity instead of
         # relying only on globally farthest geometry.
-        used_candidate_indices = set(candidate_node_indices)
         capacity_by_label = {
             str(stations.iloc[index]["Stationsnaa"]).strip(): float(existing_capacity[index])
             for index in range(len(stations))
@@ -7014,14 +7054,12 @@ def main(_automatic_retry: bool = False) -> None:
                 local_seed_indices.append(station_node_by_label[label])
 
             for candidate_number in range(1, required_candidates + 1):
-                available_members = [
-                    int(unit_index)
+                available_nodes = {
+                    int(unit_index): unused_candidate_near(
+                        unit_xy[int(unit_index)], unit_node_indices[int(unit_index)])
                     for unit_index in members
-                    if regular_graph_index_near(
-                        unit_xy[int(unit_index)], unit_node_indices[int(unit_index)]
-                    )
-                    not in used_candidate_indices
-                ]
+                }
+                available_members = [index for index, node in available_nodes.items() if node is not None]
                 if not available_members:
                     break
                 if local_seed_indices:
@@ -7048,9 +7086,7 @@ def main(_automatic_retry: bool = False) -> None:
                             np.sum((unit_xy[unit_index] - median) ** 2)
                         ),
                     )
-                graph_index = regular_graph_index_near(
-                    unit_xy[chosen_unit], unit_node_indices[chosen_unit]
-                )
+                graph_index = available_nodes[chosen_unit]
                 legacy_new_labels.append(label)
                 candidate_node_indices.append(graph_index)
                 candidate_nodes.append(node_list[graph_index])
@@ -7080,17 +7116,23 @@ def main(_automatic_retry: bool = False) -> None:
             scores = closest_sq * (unit_load + 0.5)
             chosen_unit = None
             for unit_index in np.argsort(scores)[::-1]:
-                graph_index = regular_graph_index_near(
+                graph_index = unused_candidate_near(
                     unit_xy[int(unit_index)], unit_node_indices[int(unit_index)]
                 )
-                if graph_index not in used_candidate_indices:
+                if graph_index is not None:
                     chosen_unit = int(unit_index)
                     break
             if chosen_unit is None:
-                raise RuntimeError("Geen extra unieke kabelknopen voor nieuwe stations")
-            graph_index = regular_graph_index_near(
-                unit_xy[chosen_unit], unit_node_indices[chosen_unit]
-            )
+                if len(candidate_nodes) < N_NEW and not AUTO_NEW_STATIONS:
+                    raise RuntimeError(
+                        f"Slechts {len(candidate_nodes)} vrije kabelknopen beschikbaar "
+                        f"voor {N_NEW} benodigde nieuwe stations"
+                    )
+                # The automatic count follows a utilization preference and
+                # N_NEW + 4 is an optional search pool. Let the solver prove
+                # capacity and routes using the actually available locations.
+                log("Alle vrije kandidaatknopen zijn benut; clustering met de beschikbare locaties uitvoeren.")
+                break
             automatic_name = f"Auto kandidaat {auto_number}"
             legacy_hint = str(unit_legacy[chosen_unit]).strip()
             label = legacy_hint or automatic_name
@@ -7126,10 +7168,10 @@ def main(_automatic_retry: bool = False) -> None:
             chosen_unit = int(
                 uncovered[np.argmax(nearest_coverage[uncovered] * (unit_load[uncovered] + 0.5))]
             )
-            graph_index = regular_graph_index_near(
+            graph_index = unused_candidate_near(
                 unit_xy[chosen_unit], unit_node_indices[chosen_unit]
             )
-            if graph_index in used_candidate_indices:
+            if graph_index is None:
                 raise RuntimeError(
                     "Route-dekkingskandidaat kon niet op een unieke kabelknoop "
                     "worden geplaatst"
@@ -7162,8 +7204,9 @@ def main(_automatic_retry: bool = False) -> None:
         junction_candidate_nodes = {row['index'] for row in junction_candidates}
         for row in junction_candidates:
             index=row['index']
-            if index in candidate_node_indices:continue
+            if index in used_candidate_indices:continue
             candidate_node_indices.append(index);candidate_nodes.append(node_list[index])
+            used_candidate_indices.add(index)
             legacy_new_labels.append(f"Knooppunt met {row['directions']} belastbare richtingen")
             log(f"Extra knooppuntkandidaat {node_list[index]}: {row['directions']} richtingen, {row['load']:.1f} A bereikbaar binnen 350 m.")
         initial_voronoi_node_cluster = None

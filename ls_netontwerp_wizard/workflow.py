@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import importlib.util
+import filecmp
 import json
 import os
 import re
+import shutil
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -1276,8 +1279,46 @@ class WorkflowRunner:
             manifest.write_text(json.dumps(scope_context, ensure_ascii=False, indent=2), encoding="utf-8")
         self.progress(10, "Berekende clustering openen voor projectherstel")
         feedback = StageFeedback(self.progress, 10, 95, "QGIS-project herstellen")
-        project_path, _layout_path = algorithm._create_qgis_project_with_retries(
-            project_runner, output_dir, gpkg, feedback, True)
+        # A failed repair must not destroy a still usable project or the
+        # user's saved layouts. Keep these outside the worker's artifact paths
+        # while it retries; the numerical GeoPackage is never replaced here.
+        artifacts = ("clustering_ontwerp.qgz", "clustering_overzicht.qpt", "scope.qpt",
+                     "clustering_overzicht.png", "clustering_overzicht.pdf")
+        backup_dir = Path(tempfile.mkdtemp(prefix="projectherstel_backup_", dir=output_dir))
+        try:
+            for name in artifacts:
+                path = output_dir / name
+                if path.is_file():
+                    shutil.copy2(path, backup_dir / name)
+        except Exception:
+            shutil.rmtree(backup_dir, ignore_errors=True)
+            raise
+        try:
+            project_path, _layout_path = algorithm._create_qgis_project_with_retries(
+                project_runner, output_dir, gpkg, feedback, True)
+            if not algorithm._project_artifacts_valid(project_path, _layout_path):
+                raise QgsProcessingException("Het herstelde QGIS-project of de layouttemplates zijn ongeldig.")
+        except Exception as error:
+            failures = []
+            for name in artifacts:
+                path, saved = output_dir / name, backup_dir / name
+                try:
+                    if saved.is_file():
+                        if not path.is_file() or not filecmp.cmp(saved, path, shallow=False):
+                            shutil.copy2(saved, path)
+                    elif path.is_file():
+                        path.unlink()
+                except OSError as restore_error:
+                    failures.append(f"{name}: {restore_error}")
+            if failures:
+                # Retain the backup if Windows/file permissions prevent a
+                # rollback, and report its exact location for recovery.
+                raise QgsProcessingException(
+                    f"Projectherstel mislukt: {error}. Vorige bestanden zijn bewaard in {backup_dir}. "
+                    "Terugplaatsen niet volledig gelukt: " + "; ".join(failures)) from error
+            shutil.rmtree(backup_dir, ignore_errors=True)
+            raise
+        shutil.rmtree(backup_dir, ignore_errors=True)
         # Maps are exported from the completed design, even when the original
         # preparation/source metadata is no longer present in an older state.
         missing = algorithm._missing_map_artifacts(output_dir)

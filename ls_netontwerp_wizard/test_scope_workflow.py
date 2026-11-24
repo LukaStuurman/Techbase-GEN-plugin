@@ -112,6 +112,28 @@ def main():
         assert sum(bool(layer.customProperty("LSNetontwerp/scope_snapshot", False))
                    for layer in project.mapLayers().values()) == 2
         project.clear()
+        # A selected alternative current must remain identical in the work
+        # Scope and the frozen result, even if Hoogste Trafo is also present.
+        from ls_netontwerp_wizard.algorithms.laagspanning_clustering_lib.scope_layout import add_scope_layout
+        project.setCrs(QgsCoordinateReferenceSystem("EPSG:28992"))
+        current_points = persist(project, root / "current_points.gpkg", "current_points", [
+            QgsField("Station", QVariant.String), QgsField("Hoogste Trafo", QVariant.Double),
+            QgsField("Ontwerp_A", QVariant.Double), QgsField("Kabelstroom", QVariant.String),
+        ], [(155000, 463000, ["S1", 100., 7.5, "7,5"]),
+            (155020, 463000, ["S1", 200., 1234.5, "1.234,5"])])
+        current_stations = persist(project, root / "current_stations.gpkg", "current_stations",
+            [QgsField("Station", QVariant.String)], [(155010, 463010, ["S1"])])
+        loaded = {"aansluitingen_geclusterd": current_points, "stations_ontwerp": current_stations}
+        frozen = add_scope_layout(project, None, loaded, root / "frozen", {})
+        frozen_points = next(layer for layer in frozen.itemById("scopekaart").layers()
+                             if layer.customProperty("LSNetontwerp/scope_role", "") == "connections")
+        assert [float(f["Ontwerp_A"]) for f in frozen_points.getFeatures()] == [7.5, 1234.5]
+        editable = add_scope_layout(project, None, loaded, root / "editable", {},
+                                    context={"current_field": "Kabelstroom"}, work_scope=True)
+        editable_points = next(layer for layer in editable.itemById("scopekaart").layers()
+                               if layer.customProperty("LSNetontwerp/scope_role", "") == "connections")
+        assert [float(f["Ontwerp_A"]) for f in editable_points.getFeatures()] == [7.5, 1234.5]
+        project.clear()
     print("SCOPE_WORKFLOW_TEST_OK (early scope, repeated station linking, persisted inputs outside layer tree, artifact validation)", flush=True)
     os._exit(0)
 

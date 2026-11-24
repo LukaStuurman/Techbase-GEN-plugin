@@ -1,3 +1,16 @@
+# LS Netontwerp Wizard 1.33.7
+
+Deze versie herstelt regressies in de gekozen trafocapaciteit, stationskeuzes na undo,
+oorspronkelijke kabelidentiteiten en de kandidaatlocaties voor nieuwe stations.
+De Scope-layout is direct na de ontwerpstroomberekening beschikbaar en volgt
+opgeslagen wijzigingen in het werkproject. Het definitieve clusteringproject
+bewaart een onafhankelijke Scope met de daadwerkelijk gebruikte stroomwaarden.
+Projectherstel behoudt de vorige projectbestanden bij een mislukte poging.
+
+Zie [de releasebeschrijving](RELEASE_NOTES.md) voor de wijzigingen en validatie.
+Installeer `ls_netontwerp_wizard-1.33.7.zip` via **Plugins beheren en installeren →
+Installeren vanuit ZIP** en herstart QGIS.
+
 ### Nieuwbouw-VBO en huishoudelijk tot en met 3x40 A
 
 Via **1.3 Nieuwbouw** toegevoegde BAG-verblijfsobjecten bewaren expliciet

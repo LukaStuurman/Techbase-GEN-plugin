@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from qgis.PyQt.QtCore import QVariant
 from qgis.core import (QgsApplication, QgsFeature, QgsField, QgsGeometry,
+                       QgsLayoutItemLabel, QgsPrintLayout, QgsReadWriteContext,
                        QgsProcessingContext, QgsProcessingException,
                        QgsProcessingFeedback, QgsProject, QgsVectorFileWriter,
                        QgsVectorLayer)
@@ -93,12 +94,83 @@ class WorkflowRegressions(unittest.TestCase):
             return self.root / "clustering_ontwerp.qgz", self.root / "clustering_overzicht.qpt"
         runner = WorkflowRunner(state["values"], lambda *_: None)
         with patch.object(runner, "_algorithm", return_value=algorithm), \
-                patch.object(algorithm, "_create_qgis_project_with_retries", side_effect=worker):
+                patch.object(algorithm, "_create_qgis_project_with_retries", side_effect=worker), \
+                patch.object(algorithm, "_project_artifacts_valid", return_value=True):
             runner.recover_project(state)
         self.assertEqual(calls, [True])
         self.assertEqual(state["status"], "presentatie_onvolledig")
         self.assertIn("clustering_overzicht.png", state["warnings"][0])
         self.assertIn("clustering_overzicht.pdf", state["warnings"][0])
+
+    def original_presentation(self):
+        source = layer("Point", [("Station", QVariant.String)], [(["S1"], "POINT(0 0)")])
+        options = QgsVectorFileWriter.SaveVectorOptions()
+        options.driverName, options.layerName = "GPKG", "stations_ontwerp"
+        gpkg = self.root / "clustering_ontwerp.gpkg"
+        error = QgsVectorFileWriter.writeAsVectorFormatV3(source, str(gpkg), self.project.transformContext(), options)
+        self.assertEqual(error[0], QgsVectorFileWriter.NoError, error)
+        saved = QgsVectorLayer(f"{gpkg}|layername=stations_ontwerp", "Stations", "ogr")
+        self.project.addMapLayer(saved)
+        for name, filename in (("Scope", "scope.qpt"), ("Clustering overzicht", "clustering_overzicht.qpt")):
+            layout = QgsPrintLayout(self.project)
+            layout.initializeDefaults()
+            layout.setName(name)
+            label = QgsLayoutItemLabel(layout)
+            label.setId("user_note")
+            label.setText("Eigen opgeslagen aantekening " + name)
+            layout.addLayoutItem(label)
+            self.project.layoutManager().addLayout(layout)
+            self.assertTrue(layout.saveAsTemplate(str(self.root / filename), QgsReadWriteContext()))
+        self.assertTrue(self.project.write(str(self.root / "clustering_ontwerp.qgz")))
+        (self.root / "cluster_overzicht.csv").write_text("Cluster;Belast_A\nS1;10\n")
+        self.assertTrue(LaagspanningClusteringAlgorithm._project_artifacts_valid(
+            self.root / "clustering_ontwerp.qgz", self.root / "clustering_overzicht.qpt"))
+        return {name: (self.root / name).read_bytes() for name in (
+            "clustering_ontwerp.gpkg", "clustering_ontwerp.qgz", "clustering_overzicht.qpt", "scope.qpt")}
+
+    def test_failed_recovery_preserves_existing_project_and_templates(self):
+        before = self.original_presentation()
+        state = self.state()
+        state["status"] = "presentatie_onvolledig"
+        runner = WorkflowRunner(state["values"], lambda *_: None)
+        algorithm = LaagspanningClusteringAlgorithm()
+        def worker(*_args):
+            for name in ("clustering_ontwerp.qgz", "clustering_overzicht.qpt", "scope.qpt"):
+                (self.root / name).unlink()
+            (self.root / "clustering_ontwerp.qgz").write_bytes(b"partial worker output")
+            (self.root / "clustering_overzicht.png").write_bytes(b"partial map")
+            raise RuntimeError("injected worker crash")
+        with patch.object(runner, "_algorithm", return_value=algorithm), \
+                patch.object(algorithm, "_create_qgis_project_with_retries", side_effect=worker):
+            with self.assertRaisesRegex(RuntimeError, "injected worker crash"):
+                runner.recover_project(state)
+        self.assertEqual(state["status"], "presentatie_onvolledig")
+        for name, contents in before.items():
+            self.assertEqual((self.root / name).read_bytes(), contents, name)
+        self.assertFalse((self.root / "clustering_overzicht.png").exists())
+        reopened = QgsProject()
+        self.assertTrue(reopened.read(str(self.root / "clustering_ontwerp.qgz")))
+        self.assertTrue(all(item.isValid() for item in reopened.mapLayers().values()))
+        self.assertEqual(reopened.layoutManager().layoutByName("Scope").itemById("user_note").text(),
+                         "Eigen opgeslagen aantekening Scope")
+        reopened.clear()
+
+    def test_invalid_recovered_project_is_not_accepted(self):
+        before = self.original_presentation()
+        state = self.state()
+        state["status"] = "presentatie_onvolledig"
+        runner = WorkflowRunner(state["values"], lambda *_: None)
+        algorithm = LaagspanningClusteringAlgorithm()
+        def worker(*_args):
+            (self.root / "clustering_ontwerp.qgz").write_bytes(b"invalid project")
+            return self.root / "clustering_ontwerp.qgz", self.root / "clustering_overzicht.qpt"
+        with patch.object(runner, "_algorithm", return_value=algorithm), \
+                patch.object(algorithm, "_create_qgis_project_with_retries", side_effect=worker):
+            with self.assertRaisesRegex(QgsProcessingException, "ongeldig"):
+                runner.recover_project(state)
+        self.assertEqual(state["status"], "presentatie_onvolledig")
+        for name, contents in before.items():
+            self.assertEqual((self.root / name).read_bytes(), contents, name)
 
     def test_direct_processing_respects_retirement_without_radius_for_old_station(self):
         current_fields = ["Hoogste Trafo", "Ontwerpstroom", "Opwek ontwerpstroom",

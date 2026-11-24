@@ -3981,6 +3981,7 @@ class LSNetontwerpDialog(QDialog):
                 )
             self._set_page_status(self.station_status_label, message)
             layer.updateExtents()
+            self.refresh_work_scope()
             if self.iface is not None:
                 self.iface.mapCanvas().refresh()
         finally:
@@ -4130,6 +4131,7 @@ class LSNetontwerpDialog(QDialog):
             )
         else:
             self._housing_progress_update(100, "Woningtype en ontwerpstroom bijgewerkt.")
+            self.refresh_work_scope(points)
             buildings = int(result.get("AANTAL_WONINGEN", 0))
             connections = int(result.get("AANTAL_AANSLUITINGEN", 0))
             self._set_page_status(

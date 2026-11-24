@@ -1193,6 +1193,8 @@ class ZeroCurrentPage(QWidget):
         project.setDirty(True)
         if project.fileName():
             project.write()
+        if hasattr(self.host, "refresh_work_scope"):
+            self.host.refresh_work_scope(layer)
         return len(changes)
 
     def apply_category(self):

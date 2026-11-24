@@ -288,6 +288,8 @@ class ConnectionSourcesPage(QWidget):
                 currents=[spin.value() for spin in self.manual_build_currents])
             self.clear_manual_points()
             self.host._refresh_zero_current_count()
+            if hasattr(self.host, "refresh_work_scope"):
+                self.host.refresh_work_scope(target)
             self.status.setText(f"{result['added']} handmatige nieuwbouwaansluitingen opgeslagen; {result['missing']} nog zonder ontwerpstroom. "
                                 "De nieuwe punten zijn geselecteerd. Voer stap 3 opnieuw uit om ze mee te clusteren.")
             if self.host.iface is not None:
@@ -298,8 +300,11 @@ class ConnectionSourcesPage(QWidget):
     def undo_manual_addition(self):
         try:
             from .manual_newbuild import undo_manual_connections
-            count = undo_manual_connections(self.layer(self.target_combo))
+            target = self.layer(self.target_combo)
+            count = undo_manual_connections(target)
             self.host._refresh_zero_current_count()
+            if hasattr(self.host, "refresh_work_scope"):
+                self.host.refresh_work_scope(target)
             self.status.setText(f"De laatste {count} handmatig toegevoegde aansluitingen zijn teruggedraaid. Bereken een bestaand clusterresultaat zo nodig opnieuw.")
         except Exception as exc:
             self.status.setText(str(exc))
@@ -468,6 +473,8 @@ class ConnectionSourcesPage(QWidget):
                                           self.type_combo.currentData(), currents, self.station_combo.currentText().strip(),
                                           skip_existing=self.skip_existing.isChecked())
             self.host._refresh_zero_current_count()
+            if result['added'] and hasattr(self.host, "refresh_work_scope"):
+                self.host.refresh_work_scope(target)
             skipped_reason = "al aanwezig of zonder BAG-ID" if self.skip_existing.isChecked() else "zonder BAG-ID"
             summary = (f"{result['added']} aansluitingen toegevoegd; {result['skipped']} {skipped_reason} overgeslagen. "
                        f"{result['missing']} zonder ontwerpstroom of nog te beoordelen.")

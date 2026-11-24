@@ -1,40 +1,42 @@
-# LS Netontwerp Wizard v1.33.6
+# LS Netontwerp Wizard v1.33.7
 
-## Ontwerpstroomtabellen per kader
+## Clusteringregressies hersteld
 
-- Onder **Geavanceerde opties → Ontwerpstroomtabellen** toont de plugin de tabellen die horen bij het bovenaan geselecteerde **Kader 2.0, 3.0 of 3.2**.
-- Ieder kader heeft een onafhankelijke set tabelwaarden. De eerder gebruikte keuze 3.1 wordt als de huidige 3.2 behandeld. De bewaarde 3.1/3.2-rekenwaarden blijven de standaard voor 3.2.
-- Per tabel kun je rijen aanpassen, toevoegen, kopiëren, verplaatsen of verwijderen en waarden uit een spreadsheet plakken. Met **Standaard herstellen** herstel je één tabel.
-- Met **Kader X opslaan** bewaar je alle tabellen van het gekozen kader lokaal en in het geopende werkproject. Met **Kader X standaard herstellen** zet je de oorspronkelijke waarden voor dat ene kader terug, na bevestiging. Andere kaders blijven intact.
-- Bij opnieuw openen worden eerder opgeslagen wijzigingen hersteld. Voor oudere werkprojecten met enkelvoudige tabellen is een migratieroute toegevoegd. Handmatig aanpaste waarden blijven gescheiden van de ingebouwde bronwaarden.
+- **Gekozen trafocapaciteit:** het expliciet gekozen bronveld krijgt voorrang boven oude meegekopieerde KVA/Max_A-waarden. Een handmatig ingestelde capaciteitsoverride per station blijft leidend. Een ongeldige gekozen waarde valt niet stilzwijgend terug op een ander veld.
+- **Stationskeuzes na undo:** een lege actuele regelset blijft leeg. Een ongedaan gemaakte stationskeuze wordt bij opnieuw clusteren niet meer uit oude dashboardgegevens teruggezet.
+- **Te verwijderen stations:** bestaande stations met deze keuze worden ook bij rechtstreeks starten via Processing uit de rekeninvoer gehouden. De Scope bewaart de oorspronkelijke stationsinventaris.
+- **Kandidaten voor nieuwe stations:** oude Trafo-labels en automatisch voorgestelde locaties gebruiken afzonderlijke vrije kabelknopen. Een kandidaat op een bestaand station of een andere kandidaat laat de directe Voronoi-berekening niet meer vastlopen. Kleine netten hoeven geen overbodige reservelocaties te leveren; capaciteit en maximale route blijven harde voorwaarden.
+- **Stationsnamen:** lege of dubbele namen van actieve bronstations worden vóór de berekening met een gerichte melding afgewezen. Daarmee ontstaan geen resultaten met dubbelzinnige Cluster-sleutels.
+- **Oorspronkelijke kabelidentiteit:** ongerelateerde kabels met ongeldige of dubbelzinnige groepscodes blokkeren geen bewezen bestaande richting en worden niet als extra bronbewijs gebruikt.
+- **Aansluitingen op dezelfde locatie:** verschillende aansluitingen blijven afzonderlijk indeelbaar wanneer de volledige oorspronkelijke kabelroutes aantoonbaar verschillende bronassets gebruiken. Bij gedeelde geleiders, onvolledig bewijs of dezelfde flatkast blijft de gezamenlijke aansluiting ondeelbaar.
 
-## Volledige Kader 2.0-tabellen
+## Scope tijdens het ontwerpen
 
-- **Wonen Type 1–4:** per woningtype afzonderlijk trafo- en kabelverbruik én afzonderlijke opwek.
-- **Zakelijk Type 6/7:** toekomstige aansluitwaarde, eigen ontwerpstroom voor trafo en kabel, inclusief bestaande kleine en zware aansluitprofielen.
-- **Gasadvies:** gascategorie en huidige elektrische aansluitwaarde, met onafhankelijk trafo- en kabeladvies (zoals 138 A tegenover 65 A). De oorspronkelijke afhankelijkheid van de huidige aansluiting kan als **-1 = huidige aansluiting volgen** worden vastgelegd.
-- **Straatmeubilair Type 9:** laagste 3×25 A-profiel bij ontbrekende doorlaat, en aparte regels voor precies 3×35 A versus 3×40–50 A.
-- **Publiek laden Type 8:** afzonderlijke stroomwaarden voor trafo en kabel.
-- **Stijgleidingen:** Type 3/4 en zakelijke Type 6-aansluitingen, als afzonderlijke hulprekenregels.
-- **Aanvullende ampèrestaffel:** de bestaande 3.2-omzetting voor zwaardere 2.0-aansluitingen zonder vaste originele staffel heeft een eigen bewerkbare tabel.
+- De A3-layout **Scope** staat al klaar na de ontwerpstroomberekening.
+- De werk-Scope wordt bijgewerkt na handmatige, CSV-, schema- en LOVION-stationskoppelingen, inclusief ongedaan maken en resetten, en na stroomwijzigingen, woningtypecorrecties en handmatige/BAG-nieuwbouw.
+- Er blijft één Scope-layout met twee actuele momentopnamelagen. Opgeslagen bronlagen blijven bruikbaar als ze uit de lagenboom zijn verwijderd.
+- De definitieve Scope gebruikt de daadwerkelijk berekende ontwerpstroomkolom. Nederlandse getallen zoals **7,5** en **1.234,5** worden op dezelfde wijze gelezen als in de berekening.
+- Het definitieve clusteringproject houdt een onafhankelijke momentopname; latere bewerkingen aan het werkproject veranderen die niet.
+- De kaartroosterenums zijn aangepast voor de QGIS 3/4-API.
 
-### Berekening en invoer
+## Uitvoer en veilig projectherstel
 
-De Kader 2.0-tabellen worden bij de ontwerpstroomberekening en bij latere herberekeningen daadwerkelijk gebruikt. De oorspronkelijke Excel-constanten blijven intact als bron voor **Standaard herstellen**. Geldigheid van numerieke waarden, gascategorieën, overlappende bereiken en woningtypes wordt bij het opslaan gecontroleerd.
+- Opnieuw clusteren gebruikt een nieuwe resultaatmap. Het aanmaken van de uitvoermap gebeurt vóór de laag met uit te faseren stations wordt opgeslagen.
+- De uitvoer wordt gecontroleerd op GeoPackage-tabellen, CSV, eventuele shapefiles, het QGIS-project, beide layouttemplates en PNG/PDF.
+- Bij een kaart- of layoutfout blijven de berekende gegevens behouden. Een onvolledige presentatie wordt herkenbaar gemeld en kan met **Berekend project herstellen** worden aangevuld.
+- Ontbrekende kaarten worden ook hersteld wanneer oude workflowmetadata de oorspronkelijke aansluitingenbron niet meer vermeldt.
+- Een mislukte herstelpoging zet de vorige project- en layoutbestanden terug en verwijdert gedeeltelijk aangemaakte presentatiebestanden. De numerieke GeoPackage blijft behouden; de fout wordt nog steeds gemeld.
 
-**Let op:** het bewerken van tabellen verandert niet stilzwijgend een eerder berekende QGIS-laag. Voer een nieuwe ontwerpstroomberekening uit om bestaande aansluitingen te actualiseren. De Type 5-verwarmingstoeslag en afzonderlijke stijgleidingberekening hebben nog geen volledige automatische invoer in de normale GEN-workflow; tabellen voor stijgleidingen zijn voorbereid voor die aparte berekening.
+## Controle
 
-## Validatie
+De wijzigingen hebben gerichte regressietests voor gekozen capaciteit, kandidaatlocaties, stationsnamen, kabelidentiteit, werk-Scope, opnieuw clusteren en projectherstel. De tests gebruiken echte QGIS-objecten, opgeslagen GeoPackages, de rekenkern en afzonderlijke projectgeneratorprocessen. Hersteltests injecteren zowel workerfouten als ongeldige uitvoer en controleren dat bestaande bestanden intact blijven.
 
-- De GitHub-regressietests [run 44322567060](https://github.com/LukaStuurman/Techbase-GEN-plugin/actions/runs/44322567060) zijn geslaagd.
-- **144 Python-bronbestanden** zijn syntactisch gecontroleerd.
-- Bestaande Kader 2.0/3.2-regressies, gasherstel, straatmeubilair, kabelgroepen en stationscontroles zijn geslaagd.
-- De aangepaste Kader 2.0-tabellen zijn met zuivere Python-regressies gecontroleerd op echte toepassing in de berekening, originele waarden, gasverschillen en afwijzen van ongeldige tabelcellen.
-- Echte offscreen **QGIS/PyQt**-tests zijn geslaagd voor drie onafhankelijke kaders, wijzigen, QSettings-opslag, heropenen, herstellen en verwerking van gewijzigde ontwerpstroomwaarden. Ook de wizardcontrole over tien pagina's en de bestaande UI-tests is geslaagd.
-- Er is geen afzonderlijke volledige handmatige eindgebruikerstest met een live Den Dungen-project uitgevoerd. QGIS 4 is in deze reeks niet native getest.
+De GitHub-controle omvat daarnaast de bestaande Kader 2.0/3.2-tabellen, wizardvensters, stationsretentie, aftakkingen, kabeltracering en controlebestanden. Installatie en native QGIS-tests hebben afzonderlijke tijdslimieten en directe loguitvoer. De SciPy-afhankelijkheid voor de rekentests is expliciet opgenomen.
+
+**Testgrens:** lokale native controles met QGIS 3.40.6 en GitHub-controles met QGIS 3.40.15, op synthetische netten en opgeslagen projectfixtures. Deze release bevat geen nieuwe volledige berekening van de actuele GEN-productiedata en geen afzonderlijke native Windows/QGIS 4-proef.
 
 ## Installatie
 
-Download de ZIP en installeer via **QGIS → Plugins → Plugins beheren en installeren → Installeren vanuit ZIP**. Herstart QGIS volledig. Open het instellingenvenster, kies je gewenste kader en bewerk tabellen onder **Geavanceerde opties → Ontwerpstroomtabellen**.
+Download **ls_netontwerp_wizard-1.33.7.zip** en installeer via **QGIS → Plugins → Plugins beheren en installeren → Installeren vanuit ZIP**. Herstart QGIS volledig. Gebruik voor een bestaande berekening **Berekend project herstellen** om de presentatie opnieuw op te bouwen; reken opnieuw wanneer je gewijzigde clusteringregels op het ontwerp wilt toepassen.
 
-[Vorige versie v1.33.5](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.5) · [Pull request #33](https://github.com/LukaStuurman/Techbase-GEN-plugin/pull/33)
+[Vorige versie v1.33.6](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.6) · [Pull request #34](https://github.com/LukaStuurman/Techbase-GEN-plugin/pull/34)

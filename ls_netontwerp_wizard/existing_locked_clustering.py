@@ -363,6 +363,85 @@ def reserve_original_terminal_links(graph,node_list,unit_node_indices,point_to_u
             by_station[station].update((u,v))
 
 
+def original_connection_units(point_node_indices, original_info, *, points=None):
+    """Separate coincident consumers only on proven distinct source wires.
+
+    A shared drawing coordinate is not necessarily one electrical terminal.
+    Keep the old node grouping whenever any route lacks complete unique
+    source identities, and keep shared conductors and flat cabinets indivisible.
+    Every explicit membership contributes its whole upstream asset set.
+    """
+    by_node=defaultdict(list)
+    for index,node in enumerate(point_node_indices):
+        by_node[int(node)].append(index)
+    whole=original_info.get('retention',{}).get('whole_path_edge_ids',{})
+    assets=original_info.get('edge_source_assets',{})
+    originals=original_info.get('all_original_by_index',{})
+    memberships=original_info.get('connections_by_index',{})
+    equipment=original_info.get('equipment_terminals',{})
+
+    def evidence(index):
+        records=memberships.get(index)
+        if not records:
+            record=originals.get(index)
+            records=[record] if record is not None else []
+        if not records:
+            return None
+        result=set()
+        for record in records:
+            path=whole.get(record.id)
+            if not path:
+                return None
+            for edge_id in path:
+                identities=assets.get(edge_id,())
+                if len(identities)!=1 or not identities[0]:
+                    return None
+                result.add(identities[0])
+        return result or None
+
+    groups=[]
+    for members in by_node.values():
+        if len(members)==1:
+            groups.append(members)
+            continue
+        proven={index:evidence(index) for index in members}
+        if any(value is None for value in proven.values()):
+            groups.append(members)
+            continue
+        parents={index:index for index in members}
+        def root(index):
+            while parents[index]!=index:
+                parents[index]=parents[parents[index]]
+                index=parents[index]
+            return index
+        def join(first,second):
+            first,second=root(first),root(second)
+            if first!=second:
+                parents[max(first,second)]=min(first,second)
+        owners={}
+        flat_owners={}
+        for index in members:
+            for asset in proven[index]:
+                if asset in owners:
+                    join(index,owners[asset])
+                else:
+                    owners[asset]=index
+            flats={equipment.get(index,{}).get('flatkast')}
+            if points is not None:
+                from .existing_group_trace import _value
+                flats.add(_value(points.iloc[index],('Multistory','multistory_connection_id')))
+            for flat in flats-{None,''}:
+                if flat in flat_owners:
+                    join(index,flat_owners[flat])
+                else:
+                    flat_owners[flat]=index
+        components={}
+        for index in members:
+            components.setdefault(root(index),[]).append(index)
+        groups.extend(components.values())
+    return groups
+
+
 def solve_locked_voronoi(
     graph, node_list, unit_node_indices, unit_load, point_to_unit, old_station_names,
     existing_station_node_indices, regular_node_indices, original_info,

@@ -511,7 +511,13 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
             source, from_original = original, True
     source_station = field(source, "Station")
     asset = field(source, "master_asset_id", "Master Asset ID")
-    current = field(source, context.get("current_field", "Hoogste Trafo"), "Ontwerp_A", "Hoogste Trafo")
+    # Final clustered features already contain the selected calculation in
+    # Ontwerp_A. Other original current columns may still be present and must
+    # not replace it. The editable/source view uses its explicit input field.
+    current_names = (context.get("current_field", "Hoogste Trafo"), "Ontwerp_A", "Hoogste Trafo")
+    if not work_scope and not from_original:
+        current_names = ("Ontwerp_A", *current_names)
+    current = field(source, *current_names)
     lookup = {}
     if source_station < 0 and context.get("station_csv"):
         # Explicit workflow context only; never guess an unrelated CSV.
@@ -539,6 +545,7 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
             plan_filter = QgsGeometry.unaryUnion(shapes).buffer(0.05, 8)
     rows = []
     stations_seen = set()
+    from ls_netontwerp_wizard.algorithms.laagspanning_clustering_tool import _parse_localized_number
     for feature in source.getFeatures():
         shape = geometry(source, feature, points.crs())
         if shape.isEmpty() or (from_original and bytes(shape.asWkb()) not in result_geometries):
@@ -551,7 +558,13 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
             stations_seen.add(station)
         row = QgsFeature(points.fields())
         row.setGeometry(shape)
-        row.setAttributes([station, identity, feature[current] if current >= 0 else None])
+        try:
+            amps = _parse_localized_number(feature[current]) if current >= 0 else None
+            if amps is not None and not math.isfinite(amps):
+                amps = None
+        except (TypeError, ValueError):
+            amps = None
+        row.setAttributes([station, identity, amps])
         rows.append(row)
     if rows and not points.dataProvider().addFeatures(rows)[0]:
         raise RuntimeError("De Scope-aansluitingen konden niet worden voorbereid.")
