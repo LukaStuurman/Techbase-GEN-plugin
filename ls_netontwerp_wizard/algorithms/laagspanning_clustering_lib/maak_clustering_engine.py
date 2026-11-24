@@ -5849,7 +5849,10 @@ def make_qgis_project(gpkg: Path) -> Path | None:
 
         if not project.layoutManager().addLayout(layout):
             raise RuntimeError("De Print Layout kon niet aan het project worden toegevoegd")
-        from scope_layout import add_scope_layout
+        try:
+            from .scope_layout import add_scope_layout
+        except ImportError:
+            from ls_netontwerp_wizard.algorithms.laagspanning_clustering_lib.scope_layout import add_scope_layout
         add_scope_layout(project, layout, loaded, OUT, cluster_rgb)
         if not project.write(str(project_path)):
             raise RuntimeError("QGIS kon het projectbestand niet schrijven")
@@ -5862,6 +5865,39 @@ def make_qgis_project(gpkg: Path) -> Path | None:
             "QGIS-project met blijvende GeoPackage-lagen, OpenStreetMap en "
             "bewerkbare Print Layout geschreven."
         )
+        if os.environ.get("LS_QGIS_EXPORT_MISSING_MAPS") == "1":
+            # Recover missing static maps from the already saved print layout.
+            # Do not wait for an unavailable tile server during recovery.
+            from qgis.core import QgsLayoutExporter
+            exporter = QgsLayoutExporter(layout)
+            original_layers = map_item.layers()
+            map_item.setLayers([layer for layer in original_layers if layer.providerType() != "wms"])
+            source_label.setText("Controlekaart zonder online achtergrond\nCoördinaten: RD New (EPSG:28992)")
+            for suffix, signature in (("png", b"\x89PNG\r\n\x1a\n"), ("pdf", b"%PDF-")):
+                path = OUT / f"clustering_overzicht.{suffix}"
+                try:
+                    with path.open("rb") as handle:
+                        valid = path.stat().st_size >= 512 and handle.read(len(signature)) == signature
+                except OSError:
+                    valid = False
+                if valid:
+                    continue
+                path.unlink(missing_ok=True)
+                try:
+                    if suffix == "png":
+                        settings = QgsLayoutExporter.ImageExportSettings()
+                        settings.dpi = LAYOUT_EXPORT_DPI
+                        result = exporter.exportToImage(str(path), settings)
+                    else:
+                        settings = QgsLayoutExporter.PdfExportSettings()
+                        settings.dpi = LAYOUT_EXPORT_DPI
+                        result = exporter.exportToPdf(str(path), settings)
+                    if result != QgsLayoutExporter.Success:
+                        raise RuntimeError(f"QGIS-exportcode {result}")
+                    log(f"Controlekaart hersteld vanuit QGIS-layout: {path.name} (zonder online achtergrond)")
+                except Exception as exc:
+                    path.unlink(missing_ok=True)
+                    log(f"Waarschuwing: herstel van {path.name} mislukt: {exc}")
         if os.environ.get("LS_QGIS_PROJECT_WORKER") == "1":
             log(f"QGIS-project geschreven: {project_path}")
             log(f"QGIS-layouttemplate geschreven: {qpt_path}")

@@ -245,12 +245,17 @@ class SchemaLinkPage(QWidget):
             if self._spatial_snapshot is not None and station_spatial_records(self.layer(self.stations)) != self._spatial_snapshot:raise ValueError('Geografische stationsankers gewijzigd; bereken opnieuw.')
             if connection_cable_records(self.layer(self.cables)) != self._cable_snapshot:raise ValueError('Aansluitkabelbron gewijzigd; bereken opnieuw.')
             count = apply_proposal(self.layer(self.target), self.proposal, self.asset.currentText(), self.reference_guard(), self.replace.isChecked())
+            if hasattr(self.host, "refresh_work_scope"):
+                self.host.refresh_work_scope(self.layer(self.target))
             self.invalidate(); self.status.setText(f'{count} koppelingen opgeslagen. De laatste toepassing kan worden teruggedraaid. Voer clustering zo nodig opnieuw uit.')
         except Exception as exc:self.status.setText(str(exc))
 
     def undo(self):
         try:
-            count = undo_proposal(self.layer(self.target)); self.invalidate()
+            count = undo_proposal(self.layer(self.target))
+            if hasattr(self.host, "refresh_work_scope"):
+                self.host.refresh_work_scope(self.layer(self.target))
+            self.invalidate()
             self.status.setText(f'{count} koppelingen hersteld. Nieuw aangemaakte controlekolommen blijven leeg aanwezig.')
         except Exception as exc:self.status.setText(str(exc))
 

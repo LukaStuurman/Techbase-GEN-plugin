@@ -384,6 +384,8 @@ class ConnectionSourcesPage(QWidget):
             if layer is None:
                 raise ValueError("Kies de ontwerpstroomlaag.")
             count = assign_station(layer, self.station_combo.currentText())
+            if hasattr(self.host, "refresh_work_scope"):
+                self.host.refresh_work_scope(layer)
             self.status.setText(f"Stationsnummer opgeslagen voor {count} geselecteerde aansluitingen.")
         except Exception as exc:
             self.status.setText(str(exc))
