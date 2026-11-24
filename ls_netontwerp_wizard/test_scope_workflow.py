@@ -1,5 +1,6 @@
 """Native regression for early Scope, station linking and incomplete outputs."""
 import os
+import json
 import sys
 import tempfile
 import zipfile
@@ -9,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from qgis.PyQt.QtCore import QVariant
-from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsFeature,
+from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsExpression, QgsFeature,
                        QgsField, QgsGeometry, QgsPointXY, QgsProject,
                        QgsVectorFileWriter, QgsVectorLayer)
 
@@ -51,13 +52,15 @@ def main():
             QgsField("Hoogste Trafo", QVariant.Double),
         ], [(155000, 463000, ["asset-1", 8.7]), (155020, 463000, ["asset-2", 5.8])])
         persist(project, root / "import.gpkg", "stations",
-                [QgsField("Station", QVariant.String)],
-                [(155010, 463010, ["S1"]), (155030, 463010, ["S2"])])
+                [QgsField("Station", QVariant.String), QgsField("trafo_power", QVariant.String),
+                 QgsField("KVA", QVariant.Double)],
+                [(155010, 463010, ["S1", "630 kVA", 100.]),
+                 (155030, 463010, ["S2", "onbekend", 400.])])
         state = {"result_dir": str(root), "work_project": str(work),
                  "points_gpkg": str(root / "points.gpkg"), "points_layer": "points",
                  "import_gpkg": str(root / "import.gpkg"), "status": "ontwerpstroom_controleren",
                  "values": {"layer_stations": "stations", "field_station_name": "Station",
-                            "field_design_current": "Hoogste Trafo", "only_plan": False}}
+                            "field_design_current": "Hoogste Trafo", "field_station_capacity": "trafo_power", "only_plan": False}}
         assert WorkflowRunner.refresh_work_scope(state)
         scope = project.layoutManager().layoutByName("Scope")
         assert scope is not None and Path(state["scope_template"]).is_file()
@@ -67,6 +70,35 @@ def main():
             return next(layer for layer in scope.itemById("scopekaart").layers()
                         if layer.customProperty("LSNetontwerp/scope_role", "") == "connections")
 
+        def station_snapshot():
+            return next(layer for layer in scope.itemById("scopekaart").layers()
+                        if layer.customProperty("LSNetontwerp/scope_role", "") == "stations")
+
+        def labels(layer):
+            settings = layer.labeling().settings()
+            assert settings.isExpression
+            expression = QgsExpression(settings.fieldName)
+            context = layer.createExpressionContext()
+            result = {}
+            for feature in layer.getFeatures():
+                context.setFeature(feature)
+                result[feature["Station"]] = expression.evaluate(context)
+                assert not expression.hasEvalError(), expression.evalErrorString()
+            return result
+
+        assert labels(station_snapshot()) == {"S1": "S1\n630 kVA", "S2": "S2\nkVA onbekend"}
+        assert '<th>kVA</th>' in scope.itemById("scope_stationsoverzicht").text()
+        assert '<td>S1</td><td>630</td>' in scope.itemById("scope_stationsoverzicht").text()
+        assert '<td>S2</td><td>Onbekend</td>' in scope.itemById("scope_stationsoverzicht").text()
+        # Explicit overrides follow the current project rules, never stale source KVA.
+        state["station_rules"] = {"S1": {"capacity_override": True, "kva": 400}}
+        project.writeEntry("LSNetontwerp", "station_rules", json.dumps(state["station_rules"]))
+        assert WorkflowRunner.refresh_work_scope(state)
+        assert labels(station_snapshot())["S1"] == "S1\n400 kVA"
+        state["station_rules"] = {}
+        project.writeEntry("LSNetontwerp", "station_rules", "{}")
+        assert WorkflowRunner.refresh_work_scope(state)
+        assert labels(station_snapshot())["S1"] == "S1\n630 kVA"
         first = snapshot()
         assert first.featureCount() == 2
         assert sorted(round(float(f["Ontwerp_A"]), 1) for f in first.getFeatures()) == [5.8, 8.7]
@@ -81,6 +113,7 @@ def main():
                    for layer in project.mapLayers().values()) == 2
         assert "S1" in [f["Station"] for f in snapshot().getFeatures()]
         assert "S1" in scope.itemById("scope_stationsoverzicht").text()
+        assert labels(station_snapshot())["S1"] == "S1\n630 kVA"
         # A later coupling must replace the earlier assignment, not add a second layout.
         points.selectByIds([fid])
         assert assign_station(points, "S2") == 1
@@ -122,12 +155,17 @@ def main():
         ], [(155000, 463000, ["S1", 100., 7.5, "7,5"]),
             (155020, 463000, ["S1", 200., 1234.5, "1.234,5"])])
         current_stations = persist(project, root / "current_stations.gpkg", "current_stations",
-            [QgsField("Station", QVariant.String)], [(155010, 463010, ["S1"])])
+            [QgsField("Station", QVariant.String), QgsField("KVA", QVariant.Double),
+             QgsField("trafo_power", QVariant.String)], [(155010, 463010, ["S1", 630., "400 kVA"])])
         loaded = {"aansluitingen_geclusterd": current_points, "stations_ontwerp": current_stations}
         frozen = add_scope_layout(project, None, loaded, root / "frozen", {})
         frozen_points = next(layer for layer in frozen.itemById("scopekaart").layers()
                              if layer.customProperty("LSNetontwerp/scope_role", "") == "connections")
         assert [float(f["Ontwerp_A"]) for f in frozen_points.getFeatures()] == [7.5, 1234.5]
+        frozen_stations = next(layer for layer in frozen.itemById("scopekaart").layers()
+                               if layer.customProperty("LSNetontwerp/scope_role", "") == "stations")
+        assert labels(frozen_stations)["S1"] == "S1\n630 kVA"
+        assert '<td>S1</td><td>630</td>' in frozen.itemById("scope_stationsoverzicht").text()
         editable = add_scope_layout(project, None, loaded, root / "editable", {},
                                     context={"current_field": "Kabelstroom"}, work_scope=True)
         editable_points = next(layer for layer in editable.itemById("scopekaart").layers()

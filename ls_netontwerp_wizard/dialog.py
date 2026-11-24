@@ -3602,7 +3602,8 @@ class LSNetontwerpDialog(QDialog):
             else:
                 widget.setValue(state["values"][key])
         self._upgrade_prepared_project_presentation()
-        if QgsProject.instance().layoutManager().layoutByName("Scope") is None:
+        scope = QgsProject.instance().layoutManager().layoutByName("Scope")
+        if scope is None or scope.customProperty("LSNetontwerp/scope_capacity_version", "") != "1":
             self.refresh_work_scope()
         self.edit_values_button.setEnabled(True)
         self.edit_housing_button.setEnabled(True)
