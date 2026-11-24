@@ -40,7 +40,7 @@ jobs:
       - name: Native QGIS-venster- en Scope-test
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-qgis python3-pyqt5 python3-geopandas python3-networkx
+          sudo apt-get install -y --no-install-recommends python3-qgis python3-pyqt5 python3-geopandas python3-networkx python3-scipy
           echo 'Native QGIS smoke test'
           timeout 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 ls_netontwerp_wizard/test_qgis_responsive_scope.py
           timeout 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 ls_netontwerp_wizard/test_scope_workflow.py
