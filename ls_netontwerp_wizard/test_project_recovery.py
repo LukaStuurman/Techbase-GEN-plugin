@@ -71,6 +71,10 @@ def main():
         assert "[%" not in scope_rendered
         if "--input" not in sys.argv:
             assert scope_before == [("S2", "asset-1"), ("S1", "asset-2")], scope_before
+            scope_stations = next(layer for layer in scope_layers
+                                  if layer.customProperty("LSNetontwerp/scope_role", "") == "stations")
+            assert sorted(float(f["KVA"]) for f in scope_stations.getFeatures()) == [630., 630.]
+            assert '<th>kVA</th>' in scope_rendered and '<td>S1</td><td>630</td>' in scope_rendered
             clustered = project.mapLayersByName("Aansluitingen geclusterd")[0]
             clustered.startEditing()
             clustered.changeAttributeValue(next(clustered.getFeatures()).id(), clustered.fields().lookupField("Cluster"), "S2")

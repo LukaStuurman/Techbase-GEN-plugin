@@ -1790,6 +1790,8 @@ verzoek zichtbaar worden.
             (output_dir / "scope_invoer.json").write_text(json.dumps({
                 "stations_uri": f"{scope_stations}|layername=stations",
                 "station_field": "Stationsnaa",
+                "station_capacity_field": "Status" if selected_capacity_name else "",
+                "station_capacity_overrides": engine.STATION_CAPACITY_OVERRIDES,
                 "station_colors": station_colors,
             }, ensure_ascii=False, indent=2), encoding="utf-8")
             feedback.pushInfo(

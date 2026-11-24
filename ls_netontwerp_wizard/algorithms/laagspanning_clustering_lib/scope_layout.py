@@ -48,6 +48,55 @@ def _context_layer(uri, name, manifest):
     return QgsVectorLayer(str(uri), name, "ogr")
 
 
+def _station_capacity(source, feature, context, name, *, original):
+    """Read kVA using the same priority as the clustering input.
+
+    An explicit invalid source value stays unknown, rather than falling back
+    to stale KVA/Max_A metadata. No capacity is invented for missing stations.
+    """
+    def positive(value, *, embedded=False, factor=1.0):
+        try:
+            raw = text(value)
+            if embedded:
+                matches = re.findall(r"[-+]?\d+(?:[.,]\d+)?", raw)
+                if not matches:
+                    return None
+                raw = matches[-1]
+            result = float(raw.replace(",", ".")) * factor
+            return result if math.isfinite(result) and result > 0 else None
+        except (TypeError, ValueError):
+            return None
+
+    if original:
+        overrides = context.get("station_capacity_overrides") or {}
+        if name in overrides:
+            return positive(overrides[name])
+        selected = context.get("station_capacity_field")
+        if selected:
+            index = field(source, selected)
+            return positive(feature[index], embedded=True) if index >= 0 else None
+
+    # Result stations have a canonical KVA column; older inputs may only have
+    # Max_A or a textual capacity. This matches the automatic engine fallback.
+    for names, factor, embedded in (
+        (("KVA",), 1.0, False),
+        (("Max_A",), 0.23 * 3.0, False),
+        (("Status", "trafo_power", "Vermogen"), 1.0, True),
+    ):
+        index = field(source, *names)
+        if index >= 0:
+            value = positive(feature[index], embedded=embedded, factor=factor)
+            if value is not None:
+                return value
+    return None
+
+
+def _format_scope_kva(value):
+    if QgsVariantUtils.isNull(value):
+        return "Onbekend"
+    return f"{float(value):.2f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
 def _station_rows(project, source, target, context, linked_names, extent, *, original, extent_crs):
     """Keep source station types separate from the output's Bestaand/Nieuw status."""
     name_index = field(source, context.get("station_field", "Station"), "Station", "Cluster", "Stationsnaam", "Stationsnaa")
@@ -75,15 +124,27 @@ def _station_rows(project, source, target, context, linked_names, extent, *, ori
         row = QgsFeature(target.fields())
         row.setGeometry(shape)
         row["Station"] = name
+        if target.fields().lookupField("KVA") >= 0:
+            row["KVA"] = _station_capacity(source, feature, context, name, original=original)
         rows.append(row)
     return rows
 
 
 def ensure_scope_station_labels(stations):
-    if stations.customProperty("LSNetontwerp/scope_station_labels", "") == "1" and stations.labelsEnabled():
+    has_capacity = field(stations, "KVA") >= 0
+    version = "2" if has_capacity else "1"
+    if stations.customProperty("LSNetontwerp/scope_station_labels", "") == version and stations.labelsEnabled():
         return False
     settings = QgsPalLayerSettings()
-    settings.fieldName = "Station"
+    if has_capacity:
+        settings.isExpression = True
+        settings.fieldName = (
+            'concat("Station", \'\\n\', CASE WHEN "KVA" IS NULL THEN \'kVA onbekend\' '
+            'ELSE format_number("KVA", CASE WHEN round("KVA", 0) = "KVA" THEN 0 '
+            'WHEN round("KVA", 1) = "KVA" THEN 1 ELSE 2 END) || \' kVA\' END)'
+        )
+    else:
+        settings.fieldName = "Station"
     settings.enabled = True
     settings.scaleVisibility = False
     settings.displayAll = True
@@ -113,7 +174,7 @@ def ensure_scope_station_labels(stations):
     stations.setLabeling(QgsVectorLayerSimpleLabeling(settings))
     stations.setLabelsEnabled(True)
     configure_layout_style(stations, label_scale=.7)
-    stations.setCustomProperty("LSNetontwerp/scope_station_labels", "1")
+    stations.setCustomProperty("LSNetontwerp/scope_station_labels", version)
     return True
 
 
@@ -216,7 +277,9 @@ def _recolor_scope_table(table, colors):
     if not isinstance(table, QgsLayoutItemLabel):
         return False
     original = table.text()
-    if '<th>Station</th><th>Aantal</th><th>Ontwerp A</th>' not in original:
+    if not any(header in original for header in (
+            '<th>Station</th><th>Aantal</th><th>Ontwerp A</th>',
+            '<th>Station</th><th>kVA</th><th>Aantal</th><th>Ontwerp A</th>')):
         return False
     pattern = re.compile(r'(<td bgcolor=")[^"]+(">&nbsp;</td><td>)([^<]*)(</td>)')
     def substitute(match):
@@ -600,7 +663,7 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
             original_stations = True
     stations = QgsVectorLayer("Point", "Bestaande stations (Scope)", "memory")
     stations.setCrs(points.crs())
-    stations.dataProvider().addAttributes([QgsField("Station", QVariant.String)])
+    stations.dataProvider().addAttributes([QgsField("Station", QVariant.String), QgsField("KVA", QVariant.Double)])
     stations.updateFields()
     rows = _station_rows(project, station_source, stations, context, stations_seen,
                          map_item.extent(), original=original_stations,
@@ -609,6 +672,11 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
         raise RuntimeError("De bestaande Scope-stations konden niet worden voorbereid.")
     stations.updateExtents()
     displayed_stations = {text(feature["Station"]) for feature in rows if text(feature["Station"])}
+    capacities = {}
+    for feature in rows:
+        name = text(feature["Station"])
+        if name:
+            capacities.setdefault(name, set()).add(_format_scope_kva(feature["KVA"]))
     stations = snapshot(project, stations, path, "stations_scope", False)
     stations.setCustomProperty("LSNetontwerp/scope_role", "stations")
     stations.setCustomProperty("LSNetontwerp/scope_station_snapshot_version", "2")
@@ -660,10 +728,12 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
         count = f"aggregate('{points.id()}', 'count', $id, {condition})"
         load = f"aggregate('{points.id()}', 'sum', \"Ontwerp_A\", {condition})"
         fill = (scope_colors.get(station, color(station).name()) if station else "#94a3b8")
+        known = capacities.get(station, set())
+        capacity = (next(iter(known)) if len(known) == 1 else "Onbekend") if station else "—"
         lines.append(f'<tr><td bgcolor="{fill}">&nbsp;</td><td>{html.escape(station or "Geen station gekoppeld")}</td>'
-            f'<td>[% {count} %]</td><td>[% format_number({load}, 1) %]</td></tr>')
+            f'<td>{html.escape(capacity)}</td><td>[% {count} %]</td><td>[% format_number({load}, 1) %]</td></tr>')
     table.setText('<table width="100%" border="1" cellspacing="0" cellpadding="0" style="font-family:Arial;font-size:6pt">'
-        '<tr><th></th><th>Station</th><th>Aantal</th><th>Ontwerp A</th></tr>' + ''.join(lines) + '</table>')
+        '<tr><th></th><th>Station</th><th>kVA</th><th>Aantal</th><th>Ontwerp A</th></tr>' + ''.join(lines) + '</table>')
     table.setId("scope_stationsoverzicht")
     legend = scope.itemById("legenda")
     legend.setLinkedMap(map_item)
@@ -675,6 +745,7 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
     legend.updateLegend()
     if previous is None and not project.layoutManager().addLayout(scope):
         raise RuntimeError("De Scope-layout kon niet worden toegevoegd.")
+    scope.setCustomProperty("LSNetontwerp/scope_capacity_version", "1")
     scope.refresh()
     if not scope.saveAsTemplate(str(output_dir / "scope.qpt"), QgsReadWriteContext()):
         raise RuntimeError("De Scope-layouttemplate kon niet worden opgeslagen.")

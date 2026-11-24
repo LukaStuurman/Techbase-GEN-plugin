@@ -2,11 +2,11 @@
 
 Ontwikkeling in draft PR #29: [hergebruik, afzonderlijke nieuwe 150Al-richtingen en actuele vrijgavebeperkingen](PLANNED_150AL_VALIDATION.md). De Den Dungen-clustering in deze behoudmodus is nog niet volledig gevalideerd.
 
-## Laatste versie: 1.33.7
+## Laatste versie: 1.33.8
 
-[Download de QGIS-plugin](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/download/v1.33.7/ls_netontwerp_wizard-1.33.7.zip) · [Release](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.7)
+[Download de QGIS-plugin](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/download/v1.33.8/ls_netontwerp_wizard-1.33.8.zip) · [Release](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.8)
 
-**Hersteld in 1.33.7:** clustering gebruikt de gekozen trafocapaciteit, bewaart ongedaan gemaakte stationskeuzes en verwerkt oorspronkelijke kabelidentiteiten ook bij overlappende tekengeometrie. Kandidaten voor nieuwe stations vallen niet meer samen met bestaande stations of elkaar. **Scope** is al na de ontwerpstroomberekening beschikbaar en werkt mee met stationskoppelingen, stroomwijzigingen en nieuwbouw; de definitieve Scope gebruikt dezelfde stroomkolom als de berekening. Projectherstel bewaart de vorige bruikbare projectbestanden als een nieuwe herstelpoging mislukt. [Wijzigingen en testgrenzen](ls_netontwerp_wizard/RELEASE_NOTES.md).
+**Nieuw in 1.33.8:** bij elk bestaand station in de Scope staan de trafocapaciteit in kVA op de kaart en in het stationsoverzicht. De eerdere clustering- en projectherstelfixes blijven behouden. [Wijzigingen](ls_netontwerp_wizard/RELEASE_NOTES.md).
 
 **Nieuw in 1.33.6:** Onder **Geavanceerde opties → Ontwerpstroomtabellen** wisselt de editor mee met je gekozen ontwerpstroomkader (**2.0, 3.0 of 3.2**). Ieder kader heeft afzonderlijke bewerkbare regels en eigen opslag. Per tabel en per kader kun je de oorspronkelijke waarden terugzetten. Kader 2.0 heeft nu aparte tabellen voor woningprofielen, trafo/kabel-verbruik en -opwek, zakelijk, gasadvies, straatmeubilair, laadpunten, stijgleidingen en de aanvullende ampèrestaffel. De gewijzigde waarden worden gebruikt bij de volgende ontwerpstroomberekening; oude projecten kunnen bestaande tabellen overnemen. [Details en validatie](ls_netontwerp_wizard/RELEASE_NOTES.md).
 

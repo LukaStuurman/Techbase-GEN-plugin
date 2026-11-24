@@ -784,17 +784,25 @@ class WorkflowRunner:
             colors = {}
         output_dir = Path(state["result_dir"]) / "04_scope"
         output_dir.mkdir(parents=True, exist_ok=True)
-        (output_dir / "scope_invoer.json").write_text(json.dumps({
-            "points_uri": points_uri, "stations_uri": stations_uri,
+        rules_json, has_rules = project.readEntry("LSNetontwerp", "station_rules", "{}")
+        try:
+            rules = json.loads(rules_json) if has_rules else state.get("station_rules", {})
+        except (TypeError, ValueError):
+            rules = {}
+        overrides = {name: rule.get("kva") for name, rule in rules.items()
+                     if rule.get("capacity_override") and not rule.get("status")}
+        scope_context = {
             "station_field": values.get("field_station_name", "Station"),
-            "current_field": values.get("field_design_current", "Hoogste Trafo"),
-        }, ensure_ascii=False, indent=2), encoding="utf-8")
-        add_scope_layout(project, None, loaded, output_dir, {}, context={
-            "station_field": values.get("field_station_name", "Station"),
+            "station_capacity_field": values.get("field_station_capacity", ""),
+            "station_capacity_overrides": overrides,
             "current_field": values.get("field_design_current", "Hoogste Trafo"),
             "station_colors": colors if isinstance(colors, dict) else {},
             "only_plan": bool(values.get("only_plan", False)),
-        }, work_scope=True)
+        }
+        (output_dir / "scope_invoer.json").write_text(json.dumps({
+            **scope_context, "points_uri": points_uri, "stations_uri": stations_uri,
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
+        add_scope_layout(project, None, loaded, output_dir, {}, context=scope_context, work_scope=True)
         state["scope_template"] = str(output_dir / "scope.qpt")
         if save:
             WorkflowRunner._write_state(state)
@@ -1276,6 +1284,10 @@ class WorkflowRunner:
             if state.get("import_gpkg") and state["values"].get("layer_stations"):
                 scope_context["stations_uri"] = self._layer(state["import_gpkg"], state["values"]["layer_stations"])
                 scope_context["station_field"] = state["values"].get("field_station_name", "Station")
+                scope_context["station_capacity_field"] = state["values"].get("field_station_capacity", "")
+                scope_context["station_capacity_overrides"] = {
+                    name: rule.get("kva") for name, rule in state.get("station_rules", {}).items()
+                    if rule.get("capacity_override") and not rule.get("status")}
             manifest.write_text(json.dumps(scope_context, ensure_ascii=False, indent=2), encoding="utf-8")
         self.progress(10, "Berekende clustering openen voor projectherstel")
         feedback = StageFeedback(self.progress, 10, 95, "QGIS-project herstellen")
