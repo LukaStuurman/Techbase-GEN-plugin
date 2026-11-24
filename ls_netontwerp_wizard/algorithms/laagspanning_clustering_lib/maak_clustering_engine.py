@@ -52,6 +52,7 @@ CABLES_PATH = ROOT / "kabels_civiele sleuf.shp"
 CONNECTION_CABLES_PATH: Path | None = None
 FLAT_CABINETS_PATH: Path | None = None
 STATIONS_PATH = ROOT / "stations.shp"
+STATION_CAPACITY_FIELD: str | None = None
 STATION_ENCLOSURES_PATH: Path | None = None
 DISTRIBUTION_CABINETS_PATH: Path | None = None
 PLANGEBIED_PATH: Path | None = None
@@ -183,11 +184,19 @@ def parse_design_kva(status: str) -> float:
 
 
 def station_capacity_kva(station_row, override=None) -> float:
-    """Use explicit KVA/Max_A from an existing design before parsing Status."""
+    """Respect the chosen input field, retaining fallback for existing designs."""
     if override is not None:
         capacity = float(str(override).strip().replace(",", "."))
         if not np.isfinite(capacity) or capacity <= 0:
             raise ValueError("Ongeldige handmatige stationcapaciteit")
+        return capacity
+    if STATION_CAPACITY_FIELD:
+        # Processing writes the explicitly selected capacity column under its
+        # canonical name. Copied KVA/Max_A metadata must not silently override
+        # that choice, including a deliberately empty or invalid value.
+        capacity = parse_design_kva(station_row.get(STATION_CAPACITY_FIELD))
+        if not np.isfinite(capacity):
+            raise ValueError("Ongeldige gekozen stationcapaciteit")
         return capacity
     for field, factor in (("KVA", 1.0), ("Max_A", 0.23 * 3.0)):
         try:
@@ -5085,11 +5094,13 @@ def make_qgis_project(gpkg: Path) -> Path | None:
             from .layout_style_utils import (
                 configure_layout_style,
                 ensure_connections_legend,
+                map_grid_enum,
             )
         except ImportError:
             from layout_style_utils import (
                 configure_layout_style,
                 ensure_connections_legend,
+                map_grid_enum,
             )
 
         if QgsApplication.instance() is not None:
@@ -5665,14 +5676,14 @@ def make_qgis_project(gpkg: Path) -> Path | None:
         coordinate_grid.setEnabled(True)
         coordinate_grid.setIntervalX(interval)
         coordinate_grid.setIntervalY(interval)
-        coordinate_grid.setStyle(Qgis.MapGridStyle.LineCrosses)
+        coordinate_grid.setStyle(map_grid_enum("MapGridStyle", "LineCrosses", "Cross"))
         coordinate_grid.setCrossLength(1.4)
         coordinate_grid.setLineSymbol(
             QgsLineSymbol.createSimple(
                 {"color": "75,75,75,255", "width": "0.28"}
             )
         )
-        coordinate_grid.setFrameStyle(Qgis.MapGridFrameStyle.Zebra)
+        coordinate_grid.setFrameStyle(map_grid_enum("MapGridFrameStyle", "Zebra"))
         coordinate_grid.setFrameWidth(4.0)
         coordinate_grid.setFramePenSize(0.25)
         coordinate_grid.setFramePenColor(QColor(75, 75, 75))
@@ -5686,29 +5697,29 @@ def make_qgis_project(gpkg: Path) -> Path | None:
         coordinate_grid.setAnnotationFont(coordinate_font)
         coordinate_grid.setAnnotationFontColor(QColor(75, 75, 75))
         for side in (
-            Qgis.MapGridBorderSide.Left,
-            Qgis.MapGridBorderSide.Right,
-            Qgis.MapGridBorderSide.Bottom,
-            Qgis.MapGridBorderSide.Top,
+            map_grid_enum("MapGridBorderSide", "Left"),
+            map_grid_enum("MapGridBorderSide", "Right"),
+            map_grid_enum("MapGridBorderSide", "Bottom"),
+            map_grid_enum("MapGridBorderSide", "Top"),
         ):
             coordinate_grid.setAnnotationPosition(
-                Qgis.MapGridAnnotationPosition.OutsideMapFrame, side
+                map_grid_enum("MapGridAnnotationPosition", "OutsideMapFrame"), side
             )
         coordinate_grid.setAnnotationDirection(
-            Qgis.MapGridAnnotationDirection.Vertical,
-            Qgis.MapGridBorderSide.Left,
+            map_grid_enum("MapGridAnnotationDirection", "Vertical"),
+            map_grid_enum("MapGridBorderSide", "Left"),
         )
         coordinate_grid.setAnnotationDirection(
-            Qgis.MapGridAnnotationDirection.VerticalDescending,
-            Qgis.MapGridBorderSide.Right,
+            map_grid_enum("MapGridAnnotationDirection", "VerticalDescending"),
+            map_grid_enum("MapGridBorderSide", "Right"),
         )
         coordinate_grid.setAnnotationDirection(
-            Qgis.MapGridAnnotationDirection.Horizontal,
-            Qgis.MapGridBorderSide.Bottom,
+            map_grid_enum("MapGridAnnotationDirection", "Horizontal"),
+            map_grid_enum("MapGridBorderSide", "Bottom"),
         )
         coordinate_grid.setAnnotationDirection(
-            Qgis.MapGridAnnotationDirection.Horizontal,
-            Qgis.MapGridBorderSide.Top,
+            map_grid_enum("MapGridAnnotationDirection", "Horizontal"),
+            map_grid_enum("MapGridBorderSide", "Top"),
         )
         map_item.grids().addGrid(coordinate_grid)
 
@@ -5849,7 +5860,10 @@ def make_qgis_project(gpkg: Path) -> Path | None:
 
         if not project.layoutManager().addLayout(layout):
             raise RuntimeError("De Print Layout kon niet aan het project worden toegevoegd")
-        from scope_layout import add_scope_layout
+        try:
+            from .scope_layout import add_scope_layout
+        except ImportError:
+            from ls_netontwerp_wizard.algorithms.laagspanning_clustering_lib.scope_layout import add_scope_layout
         add_scope_layout(project, layout, loaded, OUT, cluster_rgb)
         if not project.write(str(project_path)):
             raise RuntimeError("QGIS kon het projectbestand niet schrijven")
@@ -5862,6 +5876,39 @@ def make_qgis_project(gpkg: Path) -> Path | None:
             "QGIS-project met blijvende GeoPackage-lagen, OpenStreetMap en "
             "bewerkbare Print Layout geschreven."
         )
+        if os.environ.get("LS_QGIS_EXPORT_MISSING_MAPS") == "1":
+            # Recover missing static maps from the already saved print layout.
+            # Do not wait for an unavailable tile server during recovery.
+            from qgis.core import QgsLayoutExporter
+            exporter = QgsLayoutExporter(layout)
+            original_layers = map_item.layers()
+            map_item.setLayers([layer for layer in original_layers if layer.providerType() != "wms"])
+            source_label.setText("Controlekaart zonder online achtergrond\nCoördinaten: RD New (EPSG:28992)")
+            for suffix, signature in (("png", b"\x89PNG\r\n\x1a\n"), ("pdf", b"%PDF-")):
+                path = OUT / f"clustering_overzicht.{suffix}"
+                try:
+                    with path.open("rb") as handle:
+                        valid = path.stat().st_size >= 512 and handle.read(len(signature)) == signature
+                except OSError:
+                    valid = False
+                if valid:
+                    continue
+                path.unlink(missing_ok=True)
+                try:
+                    if suffix == "png":
+                        settings = QgsLayoutExporter.ImageExportSettings()
+                        settings.dpi = LAYOUT_EXPORT_DPI
+                        result = exporter.exportToImage(str(path), settings)
+                    else:
+                        settings = QgsLayoutExporter.PdfExportSettings()
+                        settings.dpi = LAYOUT_EXPORT_DPI
+                        result = exporter.exportToPdf(str(path), settings)
+                    if result != QgsLayoutExporter.Success:
+                        raise RuntimeError(f"QGIS-exportcode {result}")
+                    log(f"Controlekaart hersteld vanuit QGIS-layout: {path.name} (zonder online achtergrond)")
+                except Exception as exc:
+                    path.unlink(missing_ok=True)
+                    log(f"Waarschuwing: herstel van {path.name} mislukt: {exc}")
         if os.environ.get("LS_QGIS_PROJECT_WORKER") == "1":
             log(f"QGIS-project geschreven: {project_path}")
             log(f"QGIS-layouttemplate geschreven: {qpt_path}")
@@ -6294,6 +6341,16 @@ def main(_automatic_retry: bool = False) -> None:
             "Na het negeren van lege/ongeldige trafocapaciteiten blijft geen "
             "geldig bestaand station over"
         )
+    station_names = stations["Stationsnaa"].fillna("").astype(str).str.strip()
+    if station_names.eq("").any():
+        raise ValueError("Een actief station heeft geen stationsnaam; kies een gevulde stationsnaamkolom.")
+    duplicate_names = station_names[station_names.duplicated(keep=False)].unique()
+    if len(duplicate_names):
+        raise ValueError(
+            "Actieve stationsnamen zijn niet uniek: " + ", ".join(duplicate_names)
+            + ". Controleer dubbele bronstations of kies de juiste stationsnaamkolom."
+        )
+    stations["Stationsnaa"] = station_names
     if station_enclosures is not None and not station_enclosures.empty:
         valid_station_names = {
             normalize_link_id(value) for value in stations["Stationsnaa"]
@@ -6687,6 +6744,9 @@ def main(_automatic_retry: bool = False) -> None:
     for point_index, key in enumerate(point_node_indices):
         key_to_points[int(key)].append(point_index)
     groups = list(key_to_points.values())
+    if PRESERVE_EXISTING_DIRECTIONS:
+        from ls_netontwerp_wizard.existing_locked_clustering import original_connection_units
+        groups = original_connection_units(point_node_indices, original_info, points=points)
     point_to_unit = np.empty(len(points), dtype=int)
     unit_xy = np.empty((len(groups), 2), dtype=float)
     unit_load = np.empty(len(groups), dtype=float)
@@ -6903,7 +6963,7 @@ def main(_automatic_retry: bool = False) -> None:
             "en echte Kabel Subgroep-tracés verbonden."
         )
     else:
-        legacy_new_labels = sorted(
+        legacy_candidate_labels = sorted(
             {
                 label
                 for label in unit_legacy
@@ -6911,24 +6971,51 @@ def main(_automatic_retry: bool = False) -> None:
             },
             key=lambda value: int(re.search(r"\d+", value).group()),
         )
+        legacy_new_labels: list[str] = []
         candidate_nodes: list[tuple[float, float]] = []
         candidate_node_indices: list[int] = []
-        for label in legacy_new_labels:
+        # A candidate sharing a source node makes direct Voronoi invalid even
+        # when the extra station is unnecessary. All candidate paths must use
+        # distinct, currently unoccupied nodes in the demand's own component.
+        used_candidate_indices = set(int(index) for index in station_node_indices)
+
+        def unused_candidate_near(xy_value, component_node_index):
+            component = int(graph_component_by_node_index[int(component_node_index)])
+            indices = regular_indices_by_component.get(component)
+            site_tree = regular_trees_by_component.get(component)
+            if indices is None or site_tree is None:
+                return None
+            count = 1
+            while True:
+                _distance, local_indices = site_tree.query(np.asarray(xy_value, dtype=float), k=count)
+                for local_index in np.atleast_1d(local_indices):
+                    index = int(indices[int(local_index)])
+                    if index not in used_candidate_indices:
+                        return index
+                if count == len(indices):
+                    return None
+                count = min(len(indices), count * 2)
+
+        for label in legacy_candidate_labels:
             mask = unit_legacy_array == label
             median = weighted_geometric_median(unit_xy[mask], unit_load[mask])
             representative = int(np.flatnonzero(mask)[0])
-            nearest = regular_graph_index_near(
+            nearest = unused_candidate_near(
                 median, unit_node_indices[representative]
             )
+            if nearest is None:
+                log(f"Kandidaat {label}: geen afzonderlijke vrije kabelknoop beschikbaar.")
+                continue
+            legacy_new_labels.append(label)
             candidate_node_indices.append(nearest)
             candidate_nodes.append(node_list[nearest])
+            used_candidate_indices.add(nearest)
             log(f"Kandidaat {label}: kabelknoop {candidate_nodes[-1]}")
 
         # When GebiedLabel falls back to the existing Station assignment, create
         # candidate sites inside every overloaded/missing station area. This puts
         # new roots on the cable branches that actually need capacity instead of
         # relying only on globally farthest geometry.
-        used_candidate_indices = set(candidate_node_indices)
         capacity_by_label = {
             str(stations.iloc[index]["Stationsnaa"]).strip(): float(existing_capacity[index])
             for index in range(len(stations))
@@ -6967,14 +7054,12 @@ def main(_automatic_retry: bool = False) -> None:
                 local_seed_indices.append(station_node_by_label[label])
 
             for candidate_number in range(1, required_candidates + 1):
-                available_members = [
-                    int(unit_index)
+                available_nodes = {
+                    int(unit_index): unused_candidate_near(
+                        unit_xy[int(unit_index)], unit_node_indices[int(unit_index)])
                     for unit_index in members
-                    if regular_graph_index_near(
-                        unit_xy[int(unit_index)], unit_node_indices[int(unit_index)]
-                    )
-                    not in used_candidate_indices
-                ]
+                }
+                available_members = [index for index, node in available_nodes.items() if node is not None]
                 if not available_members:
                     break
                 if local_seed_indices:
@@ -7001,9 +7086,7 @@ def main(_automatic_retry: bool = False) -> None:
                             np.sum((unit_xy[unit_index] - median) ** 2)
                         ),
                     )
-                graph_index = regular_graph_index_near(
-                    unit_xy[chosen_unit], unit_node_indices[chosen_unit]
-                )
+                graph_index = available_nodes[chosen_unit]
                 legacy_new_labels.append(label)
                 candidate_node_indices.append(graph_index)
                 candidate_nodes.append(node_list[graph_index])
@@ -7033,17 +7116,23 @@ def main(_automatic_retry: bool = False) -> None:
             scores = closest_sq * (unit_load + 0.5)
             chosen_unit = None
             for unit_index in np.argsort(scores)[::-1]:
-                graph_index = regular_graph_index_near(
+                graph_index = unused_candidate_near(
                     unit_xy[int(unit_index)], unit_node_indices[int(unit_index)]
                 )
-                if graph_index not in used_candidate_indices:
+                if graph_index is not None:
                     chosen_unit = int(unit_index)
                     break
             if chosen_unit is None:
-                raise RuntimeError("Geen extra unieke kabelknopen voor nieuwe stations")
-            graph_index = regular_graph_index_near(
-                unit_xy[chosen_unit], unit_node_indices[chosen_unit]
-            )
+                if len(candidate_nodes) < N_NEW and not AUTO_NEW_STATIONS:
+                    raise RuntimeError(
+                        f"Slechts {len(candidate_nodes)} vrije kabelknopen beschikbaar "
+                        f"voor {N_NEW} benodigde nieuwe stations"
+                    )
+                # The automatic count follows a utilization preference and
+                # N_NEW + 4 is an optional search pool. Let the solver prove
+                # capacity and routes using the actually available locations.
+                log("Alle vrije kandidaatknopen zijn benut; clustering met de beschikbare locaties uitvoeren.")
+                break
             automatic_name = f"Auto kandidaat {auto_number}"
             legacy_hint = str(unit_legacy[chosen_unit]).strip()
             label = legacy_hint or automatic_name
@@ -7079,10 +7168,10 @@ def main(_automatic_retry: bool = False) -> None:
             chosen_unit = int(
                 uncovered[np.argmax(nearest_coverage[uncovered] * (unit_load[uncovered] + 0.5))]
             )
-            graph_index = regular_graph_index_near(
+            graph_index = unused_candidate_near(
                 unit_xy[chosen_unit], unit_node_indices[chosen_unit]
             )
-            if graph_index in used_candidate_indices:
+            if graph_index is None:
                 raise RuntimeError(
                     "Route-dekkingskandidaat kon niet op een unieke kabelknoop "
                     "worden geplaatst"
@@ -7115,8 +7204,9 @@ def main(_automatic_retry: bool = False) -> None:
         junction_candidate_nodes = {row['index'] for row in junction_candidates}
         for row in junction_candidates:
             index=row['index']
-            if index in candidate_node_indices:continue
+            if index in used_candidate_indices:continue
             candidate_node_indices.append(index);candidate_nodes.append(node_list[index])
+            used_candidate_indices.add(index)
             legacy_new_labels.append(f"Knooppunt met {row['directions']} belastbare richtingen")
             log(f"Extra knooppuntkandidaat {node_list[index]}: {row['directions']} richtingen, {row['load']:.1f} A bereikbaar binnen 350 m.")
         initial_voronoi_node_cluster = None

@@ -290,6 +290,7 @@ class LovionStationPanel(QWidget):
     def remove(self):
         self.session().remove(self.selection())
         self.refresh_table()
+        self.refresh_scope()
         self.status.setText("Stations verwijderd en eerdere aansluitingswaarden hersteld.")
 
     def retry(self):
@@ -300,7 +301,13 @@ class LovionStationPanel(QWidget):
     def reset(self):
         self.session().reset()
         self.refresh_table()
+        self.refresh_scope()
         self.status.setText("Stationslijst gereset en eerdere aansluitingswaarden hersteld.")
+
+    def refresh_scope(self):
+        layer = self.page.layer(self.page.target_combo)
+        if layer is not None and hasattr(self.page.host, "refresh_work_scope"):
+            self.page.host.refresh_work_scope(layer)
 
     def start(self, fixture=None):
         if self.worker:
@@ -359,6 +366,7 @@ class LovionStationPanel(QWidget):
         self.stop_button.setEnabled(False)
         self.status.setText(message)
         self.refresh_table()
+        self.refresh_scope()
         self.page.host.showNormal()
         self.page.host.raise_()
         if self.page.host.iface:

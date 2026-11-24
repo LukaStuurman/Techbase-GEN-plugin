@@ -89,22 +89,35 @@ def prepare_retention(points, stations, original_cables, max_route_m, *,
         flat=equipment_terminals.get(i,{}).get('flatkast')
         if flat:indivisible[c.source_id or c.id]=c.station+'|flat|'+flat
     from .existing_group_trace import _value
-    source_geometries=list(original_cables.geometry)
+    # Use the same eligible source records as trace_group_cables. An
+    # unrelated uncoded/ambiguous cable may cross a proven feeder, but must
+    # neither invalidate it nor become evidence of that feeder's asset ID.
+    cable_group_field=required_column(original_cables,GROUP_FIELDS,"Kabel Subgroep van kabel")
+    source_rows=[]
+    for _,row in original_cables.iterrows():
+        try:
+            code=group_code(row[cable_group_field])
+        except ValueError:
+            continue
+        geometry=row.geometry
+        if geometry is None or geometry.is_empty:
+            continue
+        source_rows.append((row,code))
+    source_geometries=[row.geometry for row,_code in source_rows]
     source_tree=STRtree(source_geometries)
     source_buffers=[g.buffer(.002) for g in source_geometries]
-    source_rows=list(original_cables.iterrows())
     edge_source_assets={}
     edge_protect_ov={}
     for edge in traced['cables']:
         geometry=traced['edge_geometries'][edge.id]
         identities=set()
         for j in source_tree.query(geometry):
-            j=int(j);row=source_rows[j][1]
+            j=int(j);row,code=source_rows[j]
             from .existing_group_trace import source_cable_ov_only
             service=str(row.get('_Aansluitkabel',False)).strip().casefold() in ('true','1')
             if service!=(edge.calculation_factor==0.):continue
             if source_cable_ov_only(row)!=edge.ov_route:continue
-            if edge.group not in group_codes(_value(row,GROUP_FIELDS)):continue
+            if edge.group!=code:continue
             if not source_buffers[j].covers(geometry):continue
             ident=_value(row,('master_asset_id','Master Asset ID','id'))
             if ident:identities.add(ident)
@@ -348,6 +361,85 @@ def reserve_original_terminal_links(graph,node_list,unit_node_indices,point_to_u
             reserved[frozenset((u,v))]=station
             owner_by_node[u]=station;owner_by_node[v]=station
             by_station[station].update((u,v))
+
+
+def original_connection_units(point_node_indices, original_info, *, points=None):
+    """Separate coincident consumers only on proven distinct source wires.
+
+    A shared drawing coordinate is not necessarily one electrical terminal.
+    Keep the old node grouping whenever any route lacks complete unique
+    source identities, and keep shared conductors and flat cabinets indivisible.
+    Every explicit membership contributes its whole upstream asset set.
+    """
+    by_node=defaultdict(list)
+    for index,node in enumerate(point_node_indices):
+        by_node[int(node)].append(index)
+    whole=original_info.get('retention',{}).get('whole_path_edge_ids',{})
+    assets=original_info.get('edge_source_assets',{})
+    originals=original_info.get('all_original_by_index',{})
+    memberships=original_info.get('connections_by_index',{})
+    equipment=original_info.get('equipment_terminals',{})
+
+    def evidence(index):
+        records=memberships.get(index)
+        if not records:
+            record=originals.get(index)
+            records=[record] if record is not None else []
+        if not records:
+            return None
+        result=set()
+        for record in records:
+            path=whole.get(record.id)
+            if not path:
+                return None
+            for edge_id in path:
+                identities=assets.get(edge_id,())
+                if len(identities)!=1 or not identities[0]:
+                    return None
+                result.add(identities[0])
+        return result or None
+
+    groups=[]
+    for members in by_node.values():
+        if len(members)==1:
+            groups.append(members)
+            continue
+        proven={index:evidence(index) for index in members}
+        if any(value is None for value in proven.values()):
+            groups.append(members)
+            continue
+        parents={index:index for index in members}
+        def root(index):
+            while parents[index]!=index:
+                parents[index]=parents[parents[index]]
+                index=parents[index]
+            return index
+        def join(first,second):
+            first,second=root(first),root(second)
+            if first!=second:
+                parents[max(first,second)]=min(first,second)
+        owners={}
+        flat_owners={}
+        for index in members:
+            for asset in proven[index]:
+                if asset in owners:
+                    join(index,owners[asset])
+                else:
+                    owners[asset]=index
+            flats={equipment.get(index,{}).get('flatkast')}
+            if points is not None:
+                from .existing_group_trace import _value
+                flats.add(_value(points.iloc[index],('Multistory','multistory_connection_id')))
+            for flat in flats-{None,''}:
+                if flat in flat_owners:
+                    join(index,flat_owners[flat])
+                else:
+                    flat_owners[flat]=index
+        components={}
+        for index in members:
+            components.setdefault(root(index),[]).append(index)
+        groups.extend(components.values())
+    return groups
 
 
 def solve_locked_voronoi(

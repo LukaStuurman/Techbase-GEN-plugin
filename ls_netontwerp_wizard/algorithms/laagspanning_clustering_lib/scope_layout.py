@@ -2,24 +2,29 @@
 import hashlib
 import html
 import json
+import math
 import re
 from pathlib import Path
 from uuid import uuid4
 
-from qgis.PyQt.QtCore import QVariant
+from qgis.PyQt.QtCore import Qt, QVariant
 from qgis.PyQt.QtGui import QColor, QFont
 from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransform, QgsFeature, QgsField, QgsGeometry,
-    QgsLayoutItemLabel, QgsLayoutPoint, QgsLayoutSize, QgsMarkerSymbol, QgsPalLayerSettings,
+    QgsCoordinateReferenceSystem, QgsLayoutItemLabel, QgsLayoutItemLegend, QgsLayoutItemMap,
+    QgsLayoutItemMapGrid, QgsLayoutItemPage, QgsLayoutPoint, QgsLayoutSize, QgsLegendStyle,
+    QgsLineSymbol, QgsMarkerSymbol, QgsPalLayerSettings, QgsPrintLayout,
     QgsMessageLog, QgsProperty, QgsProviderRegistry, QgsReadWriteContext, QgsRectangle,
     QgsRendererCategory, QgsSymbolLayer, QgsTextBufferSettings, QgsTextFormat, QgsVectorFileWriter,
     QgsVectorLayer, QgsVectorLayerSimpleLabeling, QgsVariantUtils)
 
 try:
-    from .layout_style_utils import configure_layout_style, ensure_scope_connection_labels, ensure_connections_legend
+    from .layout_style_utils import configure_layout_style, ensure_scope_connection_labels, ensure_connections_legend, map_grid_enum
     from ...scope_contrast_colors import choose_scope_colors
 except ImportError:
-    from layout_style_utils import configure_layout_style, ensure_scope_connection_labels, ensure_connections_legend
-    from scope_contrast_colors import choose_scope_colors
+    from layout_style_utils import configure_layout_style, ensure_scope_connection_labels, ensure_connections_legend, map_grid_enum
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+    from ls_netontwerp_wizard.scope_contrast_colors import choose_scope_colors
 
 
 def text(value):
@@ -292,12 +297,207 @@ def snapshot(project, memory, path, name, first):
     return layer
 
 
-def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb):
-    """Freeze actual assignments; cluster edits must never recolor this map."""
-    context = {}
+def _new_scope_layout(project, map_extent, map_crs):
+    """Build the same A3 map furniture without cloning a native HTML frame."""
+    layout = QgsPrintLayout(project)
+    layout.initializeDefaults()
+    layout.setName("Scope")
+    layout.renderContext().setDpi(float(600))
+    layout.setCustomProperty(
+        "LSNetontwerp/export_dpi", int(600)
+    )
+    page = layout.pageCollection().page(0)
+    if not page.setPageSize("A3", QgsLayoutItemPage.Landscape):
+        page.setPageSize(
+            QgsLayoutSize(420.0, 297.0, Qgis.LayoutUnit.Millimeters)
+        )
+
+    map_item = QgsLayoutItemMap(layout)
+    map_item.setId("scopekaart")
+    map_item.setBackgroundColor(QColor(255, 255, 255))
+    map_item.setFrameEnabled(True)
+    map_item.attemptMove(
+        QgsLayoutPoint(15.0, 15.0, Qgis.LayoutUnit.Millimeters)
+    )
+    map_item.attemptResize(
+        QgsLayoutSize(300.0, 267.0, Qgis.LayoutUnit.Millimeters)
+    )
+    map_item.setCrs(map_crs)
+    map_item.setKeepLayerSet(True)
+    map_item.zoomToExtent(map_extent)
+    layout.addLayoutItem(map_item)
+    layout.setReferenceMap(map_item)
+
+    width = max(map_extent.width(), 1.0)
+    height = max(map_extent.height(), 1.0)
+    target_interval = max(width / 5.0, height / 5.0)
+    magnitude = 10.0 ** math.floor(math.log10(max(target_interval, 1.0)))
+    interval = min(
+        (1.0, 2.0, 5.0, 10.0),
+        key=lambda factor: abs(factor * magnitude - target_interval),
+    ) * magnitude
+    coordinate_grid = QgsLayoutItemMapGrid("RD New", map_item)
+    coordinate_grid.setCrs(QgsCoordinateReferenceSystem("EPSG:28992"))
+    coordinate_grid.setEnabled(True)
+    coordinate_grid.setIntervalX(interval)
+    coordinate_grid.setIntervalY(interval)
+    coordinate_grid.setStyle(map_grid_enum("MapGridStyle", "LineCrosses", "Cross"))
+    coordinate_grid.setCrossLength(1.4)
+    coordinate_grid.setLineSymbol(
+        QgsLineSymbol.createSimple(
+            {"color": "75,75,75,255", "width": "0.28"}
+        )
+    )
+    coordinate_grid.setFrameStyle(map_grid_enum("MapGridFrameStyle", "Zebra"))
+    coordinate_grid.setFrameWidth(4.0)
+    coordinate_grid.setFramePenSize(0.25)
+    coordinate_grid.setFramePenColor(QColor(75, 75, 75))
+    coordinate_grid.setFrameFillColor1(QColor(255, 255, 255))
+    coordinate_grid.setFrameFillColor2(QColor(25, 25, 25))
+    coordinate_grid.setAnnotationEnabled(True)
+    coordinate_grid.setAnnotationPrecision(0)
+    coordinate_grid.setAnnotationFrameDistance(1.3)
+    coordinate_font = QFont("Arial", 7)
+    coordinate_font.setBold(True)
+    coordinate_grid.setAnnotationFont(coordinate_font)
+    coordinate_grid.setAnnotationFontColor(QColor(75, 75, 75))
+    for side in (
+        map_grid_enum("MapGridBorderSide", "Left"),
+        map_grid_enum("MapGridBorderSide", "Right"),
+        map_grid_enum("MapGridBorderSide", "Bottom"),
+        map_grid_enum("MapGridBorderSide", "Top"),
+    ):
+        coordinate_grid.setAnnotationPosition(
+            map_grid_enum("MapGridAnnotationPosition", "OutsideMapFrame"), side
+        )
+    coordinate_grid.setAnnotationDirection(
+        map_grid_enum("MapGridAnnotationDirection", "Vertical"),
+        map_grid_enum("MapGridBorderSide", "Left"),
+    )
+    coordinate_grid.setAnnotationDirection(
+        map_grid_enum("MapGridAnnotationDirection", "VerticalDescending"),
+        map_grid_enum("MapGridBorderSide", "Right"),
+    )
+    coordinate_grid.setAnnotationDirection(
+        map_grid_enum("MapGridAnnotationDirection", "Horizontal"),
+        map_grid_enum("MapGridBorderSide", "Bottom"),
+    )
+    coordinate_grid.setAnnotationDirection(
+        map_grid_enum("MapGridAnnotationDirection", "Horizontal"),
+        map_grid_enum("MapGridBorderSide", "Top"),
+    )
+    map_item.grids().addGrid(coordinate_grid)
+
+    # The white side panel spans x=315..420 mm. These positions centre the
+    # 86 mm table and the combined north-arrow/legend group on x=367.5 mm.
+    side_panel_content_x = 324.5
+    side_panel_legend_x = 343.5
+
+    table_title = QgsLayoutItemLabel(layout)
+    table_title.setId("stationsoverzicht_titel")
+    table_title.setText("Stationsoverzicht")
+    table_font = QFont("Arial", 9)
+    table_font.setBold(True)
+    table_title.setFont(table_font)
+    table_title.attemptMove(
+        QgsLayoutPoint(side_panel_content_x, 18.0, Qgis.LayoutUnit.Millimeters)
+    )
+    table_title.attemptResize(
+        QgsLayoutSize(86.0, 7.0, Qgis.LayoutUnit.Millimeters)
+    )
+    layout.addLayoutItem(table_title)
+
+    north_arrow = QgsLayoutItemLabel(layout)
+    north_arrow.setId("noordpijl")
+    north_arrow.setText("N\n↑")
+    north_font = QFont("Arial", 16)
+    north_font.setBold(True)
+    north_arrow.setFont(north_font)
+    north_arrow.setHAlign(Qt.AlignmentFlag.AlignHCenter)
+    north_arrow.setVAlign(Qt.AlignmentFlag.AlignVCenter)
+    north_arrow.attemptMove(
+        QgsLayoutPoint(side_panel_content_x, 206.0, Qgis.LayoutUnit.Millimeters)
+    )
+    north_arrow.attemptResize(
+        QgsLayoutSize(16.0, 30.0, Qgis.LayoutUnit.Millimeters)
+    )
+    layout.addLayoutItem(north_arrow)
+
+    legend = QgsLayoutItemLegend(layout)
+    legend.setId("legenda")
+    legend.setTitle("Legenda")
+    legend.setLinkedMap(map_item)
+    legend.setAutoUpdateModel(False)
+    legend.setResizeToContents(False)
+    legend.setColumnCount(2)
+    legend.setEqualColumnWidth(True)
+    legend.setColumnSpace(2.0)
+    legend.setBoxSpace(1.5)
+    legend.setSymbolWidth(4.0)
+    legend.setSymbolHeight(3.0)
+    legend_title_font = QFont("Arial", 9)
+    legend_title_font.setBold(True)
+    legend_group_font = QFont("Arial", 7)
+    legend_group_font.setPointSizeF(6.5)
+    legend_group_font.setBold(True)
+    legend_item_font = QFont("Arial", 7)
+    legend_item_font.setPointSizeF(6.2)
+    legend.setStyleFont(QgsLegendStyle.Title, legend_title_font)
+    legend.setStyleFont(QgsLegendStyle.Subgroup, legend_group_font)
+    legend.setStyleFont(QgsLegendStyle.SymbolLabel, legend_item_font)
+    legend.setBackgroundEnabled(True)
+    legend.setBackgroundColor(QColor(255, 255, 255, 245))
+    legend.setFrameEnabled(True)
+    legend.attemptMove(
+        QgsLayoutPoint(side_panel_legend_x, 170.0, Qgis.LayoutUnit.Millimeters)
+    )
+    legend.attemptResize(
+        QgsLayoutSize(67.0, 102.0, Qgis.LayoutUnit.Millimeters)
+    )
+    layout.addLayoutItem(legend)
+
+    source_label = QgsLayoutItemLabel(layout)
+    source_label.setText(
+        "Achtergrond: © OpenStreetMap-bijdragers\n"
+        "Coördinaten: RD New (EPSG:28992)"
+    )
+    source_font = QFont("Arial", 6)
+    source_label.setFont(source_font)
+    source_label.attemptMove(
+        QgsLayoutPoint(side_panel_content_x, 277.0, Qgis.LayoutUnit.Millimeters)
+    )
+    source_label.attemptResize(
+        QgsLayoutSize(86.0, 9.0, Qgis.LayoutUnit.Millimeters)
+    )
+    layout.addLayoutItem(source_label)
+    return layout
+
+
+def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, context=None, work_scope=False):
+    """Create or update Scope; the final design keeps an independent snapshot."""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
     manifest = output_dir / "scope_invoer.json"
-    if manifest.exists():
-        context = json.loads(manifest.read_text(encoding="utf-8"))
+    if context is None:
+        context = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {}
+    previous = project.layoutManager().layoutByName("Scope")
+    if previous is not None and not work_scope:
+        raise RuntimeError("Er bestaat al een Scope-layout in het resultaatproject.")
+    old_layers = [layer.id() for layer in project.mapLayers().values()
+                  if layer.customProperty("LSNetontwerp/scope_snapshot", False)] if previous is not None else []
+    if previous is not None:
+        scope = previous
+    elif layout is not None:
+        base_map = layout.itemById("clusterkaart")
+        scope = _new_scope_layout(project, QgsRectangle(base_map.extent()), base_map.crs())
+    else:
+        extent_layer = loaded.get("plangebied", loaded["aansluitingen_geclusterd"])
+        extent = QgsRectangle(extent_layer.extent())
+        if extent_layer.crs() != project.crs():
+            extent = QgsCoordinateTransform(extent_layer.crs(), project.crs(), project).transformBoundingBox(extent)
+        extent.grow(100.0)
+        scope = _new_scope_layout(project, extent, project.crs())
+    map_item = scope.itemById("scopekaart")
     def geometry(layer, feature, target_crs):
         result = QgsGeometry(feature.geometry())
         if layer.crs() != target_crs:
@@ -311,7 +511,13 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb):
             source, from_original = original, True
     source_station = field(source, "Station")
     asset = field(source, "master_asset_id", "Master Asset ID")
-    current = field(source, "Ontwerp_A", context.get("current_field", "Hoogste Trafo"))
+    # Final clustered features already contain the selected calculation in
+    # Ontwerp_A. Other original current columns may still be present and must
+    # not replace it. The editable/source view uses its explicit input field.
+    current_names = (context.get("current_field", "Hoogste Trafo"), "Ontwerp_A", "Hoogste Trafo")
+    if not work_scope and not from_original:
+        current_names = ("Ontwerp_A", *current_names)
+    current = field(source, *current_names)
     lookup = {}
     if source_station < 0 and context.get("station_csv"):
         # Explicit workflow context only; never guess an unrelated CSV.
@@ -328,13 +534,23 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb):
     points.updateFields()
     # Older results lost IDs. Select original features by their exact geometry,
     # without assigning one apartment's identity to another coincident point.
-    result_geometries = {bytes(geometry(loaded["aansluitingen_geclusterd"], feature, points.crs()).asWkb())
-                         for feature in loaded["aansluitingen_geclusterd"].getFeatures()}
+    result_geometries = ({bytes(geometry(loaded["aansluitingen_geclusterd"], feature, points.crs()).asWkb())
+                          for feature in loaded["aansluitingen_geclusterd"].getFeatures()} if from_original else set())
+    plan_filter = None
+    if work_scope and context.get("only_plan") and "plangebied" in loaded:
+        plan = loaded["plangebied"]
+        shapes = [geometry(plan, feature, points.crs()).makeValid() for feature in plan.getFeatures()
+                  if feature.hasGeometry() and not feature.geometry().isEmpty()]
+        if shapes:
+            plan_filter = QgsGeometry.unaryUnion(shapes).buffer(0.05, 8)
     rows = []
     stations_seen = set()
+    from ls_netontwerp_wizard.algorithms.laagspanning_clustering_tool import _parse_localized_number
     for feature in source.getFeatures():
         shape = geometry(source, feature, points.crs())
-        if from_original and bytes(shape.asWkb()) not in result_geometries:
+        if shape.isEmpty() or (from_original and bytes(shape.asWkb()) not in result_geometries):
+            continue
+        if plan_filter is not None and not plan_filter.intersects(shape):
             continue
         identity = text(feature[asset]) if asset >= 0 else ""
         station = text(feature[source_station]) if source_station >= 0 else lookup.get(normalize_asset_id(identity), "")
@@ -342,10 +558,17 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb):
             stations_seen.add(station)
         row = QgsFeature(points.fields())
         row.setGeometry(shape)
-        row.setAttributes([station, identity, feature[current] if current >= 0 else None])
+        try:
+            amps = _parse_localized_number(feature[current]) if current >= 0 else None
+            if amps is not None and not math.isfinite(amps):
+                amps = None
+        except (TypeError, ValueError):
+            amps = None
+        row.setAttributes([station, identity, amps])
         rows.append(row)
-    if not points.dataProvider().addFeatures(rows)[0]:
+    if rows and not points.dataProvider().addFeatures(rows)[0]:
         raise RuntimeError("De Scope-aansluitingen konden niet worden voorbereid.")
+    points.updateExtents()
     path = output_dir / f"scope_bestaande_stations_{uuid4().hex[:8]}.gpkg"
     points = snapshot(project, points, path, "aansluitingen_scope", True)
     points.setCustomProperty("LSNetontwerp/scope_role", "connections")
@@ -369,7 +592,7 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb):
     points.setRenderer(QgsCategorizedSymbolRenderer("Station", categories))
     ensure_scope_connection_labels(points)
     station_source = loaded["stations_ontwerp"]
-    original_stations = False
+    original_stations = work_scope
     if context.get("stations_uri"):
         candidate = _context_layer(context["stations_uri"], "Scope stations bron", manifest)
         if candidate.isValid():
@@ -380,10 +603,11 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb):
     stations.dataProvider().addAttributes([QgsField("Station", QVariant.String)])
     stations.updateFields()
     rows = _station_rows(project, station_source, stations, context, stations_seen,
-                         layout.itemById("clusterkaart").extent(), original=original_stations,
-                         extent_crs=layout.itemById("clusterkaart").crs())
-    if not stations.dataProvider().addFeatures(rows)[0]:
+                         map_item.extent(), original=original_stations,
+                         extent_crs=map_item.crs())
+    if rows and not stations.dataProvider().addFeatures(rows)[0]:
         raise RuntimeError("De bestaande Scope-stations konden niet worden voorbereid.")
+    stations.updateExtents()
     displayed_stations = {text(feature["Station"]) for feature in rows if text(feature["Station"])}
     stations = snapshot(project, stations, path, "stations_scope", False)
     stations.setCustomProperty("LSNetontwerp/scope_role", "stations")
@@ -397,38 +621,35 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb):
     ensure_scope_station_labels(stations)
     configure_layout_style(stations, symbol_scale=.7)
     _, scope_colors = ensure_scope_color_contrast(project, points, stations)
-    group = project.layerTreeRoot().addGroup("Scope - bestaande situatie")
+    root = project.layerTreeRoot()
+    group = root.findGroup("Scope - bestaande situatie")
+    if group is None:
+        group = root.addGroup("Scope - bestaande situatie")
     group.addLayer(stations)
     group.addLayer(points)
     group.setItemVisibilityChecked(False)
     group.setExpanded(False)
-    scope = project.layoutManager().duplicateLayout(layout, "Scope")
-    if scope is None:
-        raise RuntimeError("De Scope-layout kon niet worden gemaakt.")
-    map_item = scope.itemById("clusterkaart")
-    map_item.setId("scopekaart")
     map_layers = [stations, points]
     if "plangebied" in loaded:
         map_layers.append(loaded["plangebied"])
-    map_layers.extend(layer for layer in layout.itemById("clusterkaart").layers() if layer.providerType() == "wms")
+    background_layers = (layout.itemById("clusterkaart").layers() if layout is not None
+                         else project.mapLayers().values())
+    map_layers.extend(layer for layer in background_layers if layer.providerType() == "wms")
     map_item.setLayers(map_layers)
     map_item.setKeepLayerSet(True)
     _include_station_extent(map_item, stations)
     scope.setCustomProperty("LSNetontwerp/scope_station_extent_repaired", "1")
     title = scope.itemById("stationsoverzicht_titel")
     title.setText("Scope - bestaande stations")
-    # QGIS 4's layout duplication drops HTML-label text/IDs. Replace the
-    # cloned table explicitly; ordinary map/grid/legend items clone correctly.
-    for item in list(scope.items()):
-        if isinstance(item, QgsLayoutItemLabel) and abs(item.positionWithUnits().y() - 26.0) < .01:
-            scope.removeLayoutItem(item)
-    table = QgsLayoutItemLabel(scope)
-    table.setMode(QgsLayoutItemLabel.Mode.ModeHtml)
-    table.setMargin(0)
-    table.setFont(QFont("Arial", 6))
-    table.attemptMove(QgsLayoutPoint(324.5, 26.0))
-    table.attemptResize(QgsLayoutSize(86.0, 137.0))
-    scope.addLayoutItem(table)
+    table = scope.itemById("scope_stationsoverzicht")
+    if table is None:
+        table = QgsLayoutItemLabel(scope)
+        table.setMode(QgsLayoutItemLabel.Mode.ModeHtml)
+        table.setMargin(0)
+        table.setFont(QFont("Arial", 6))
+        table.attemptMove(QgsLayoutPoint(324.5, 26.0))
+        table.attemptResize(QgsLayoutSize(86.0, 137.0))
+        scope.addLayoutItem(table)
     # A compact station key replaces the design table. Values are live in the
     # frozen snapshot, independent of later edits to the cluster result.
     lines = []
@@ -452,13 +673,11 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb):
         legend.model().rootGroup().addLayer(loaded["plangebied"])
     ensure_connections_legend(legend, points)
     legend.updateLegend()
-    # duplicateLayout() creates an unsupported QgsLayoutItemHtml frame from
-    # the source HTML label in QGIS 4, underneath the replacement label.
-    import sys
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-    from ls_netontwerp_wizard.layout_repairs import repair_scope_html_frames
-    repair_scope_html_frames(scope)
+    if previous is None and not project.layoutManager().addLayout(scope):
+        raise RuntimeError("De Scope-layout kon niet worden toegevoegd.")
     scope.refresh()
     if not scope.saveAsTemplate(str(output_dir / "scope.qpt"), QgsReadWriteContext()):
         raise RuntimeError("De Scope-layouttemplate kon niet worden opgeslagen.")
+    for layer_id in old_layers:
+        project.removeMapLayer(layer_id)
     return scope

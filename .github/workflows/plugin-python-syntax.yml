@@ -10,9 +10,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   syntax:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Compile all plugin Python sources
@@ -37,15 +42,41 @@ jobs:
         run: python ls_netontwerp_wizard/test_gas_repair.py
       - name: Controleer contrasterende Scope-kleuren
         run: python ls_netontwerp_wizard/test_scope_contrast_colors.py
-      - name: Native QGIS-venster- en Scope-test
+      - name: Installeer native QGIS-testafhankelijkheden
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-qgis python3-pyqt5
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get \
+            -o Acquire::Retries=2 -o Acquire::http::Timeout=30 \
+            -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=60 update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get \
+            -o Acquire::Retries=2 -o Acquire::http::Timeout=30 \
+            -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=60 \
+            install -y --no-install-recommends python3-qgis python3-pyqt5 python3-geopandas python3-networkx python3-scipy
+      - name: Native QGIS-venster- en Scope-test
+        timeout-minutes: 8
+        run: |
           echo 'Native QGIS smoke test'
-          timeout 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 ls_netontwerp_wizard/test_qgis_responsive_scope.py
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_qgis_responsive_scope.py
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_scope_workflow.py
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_scope_source_edits.py
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_clustering_options.py
           echo 'Native QGIS wizard page regression'
-          timeout 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 ls_netontwerp_wizard/test_uniform_ui.py
-          timeout 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 ls_netontwerp_wizard/test_framework_rate_ui.py
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_uniform_ui.py
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_framework_rate_ui.py
+      - name: Clusteringregressies en projectherstel in QGIS
+        timeout-minutes: 13
+        env:
+          QT_QPA_PLATFORM: offscreen
+          MPLBACKEND: Agg
+          PROJ_DATA: /usr/share/proj
+          LS_NETONTWERP_THREADS: "2"
+        run: |
+          timeout --kill-after=10s 180s /usr/bin/python3 -u ls_netontwerp_wizard/test_station_capacity_selection.py
+          timeout --kill-after=10s 180s /usr/bin/python3 -u ls_netontwerp_wizard/test_clustering_station_candidates.py
+          timeout --kill-after=10s 180s /usr/bin/python3 -u ls_netontwerp_wizard/test_same_xy_circuit_units.py --native
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_workflow_regressions.py
+          timeout --kill-after=10s 180s /usr/bin/python3 -u ls_netontwerp_wizard/test_project_recovery.py
+          timeout --kill-after=10s 240s /usr/bin/python3 -u ls_netontwerp_wizard/test_clustering_recovery.py
       - name: Originele stations, kabelgroepen en aftakkingen controleren
         run: python ls_netontwerp_wizard/test_existing_station_retention.py
       - name: Geometrische trace van -00 hoofdroute en -01/-02/-03 aftakkingen
@@ -61,6 +92,8 @@ jobs:
           python ls_netontwerp_wizard/test_locked_original_autocluster.py
           python ls_netontwerp_wizard/test_existing_cabinet_feeders.py
           python ls_netontwerp_wizard/test_existing_multiple_memberships.py
+          python ls_netontwerp_wizard/test_retention_source_metadata.py
+          python ls_netontwerp_wizard/test_same_xy_circuit_units.py
           python ls_netontwerp_wizard/test_service_cable_exclusion.py
           python ls_netontwerp_wizard/test_review_retention.py
           python ls_netontwerp_wizard/generate_existing_station_control.py --output-dir controle_verdeelkasten

@@ -3560,6 +3560,7 @@ class LSNetontwerpDialog(QDialog):
         if state.get("status") not in (
             "ontwerpstroom_controleren",
             "clustering_bezig",
+            "presentatie_onvolledig",
             "gereed",
         ):
             return
@@ -3601,6 +3602,8 @@ class LSNetontwerpDialog(QDialog):
             else:
                 widget.setValue(state["values"][key])
         self._upgrade_prepared_project_presentation()
+        if QgsProject.instance().layoutManager().layoutByName("Scope") is None:
+            self.refresh_work_scope()
         self.edit_values_button.setEnabled(True)
         self.edit_housing_button.setEnabled(True)
         self.edit_stations_button.setEnabled(True)
@@ -3735,6 +3738,18 @@ class LSNetontwerpDialog(QDialog):
         self.page_stack.setCurrentWidget(self.schema_link_page)
         self.setWindowTitle("LS Netontwerp Wizard – voedend station uit LS-schema")
 
+    def refresh_work_scope(self, target_layer=None):
+        """Report layout errors separately from the already saved station links."""
+        if not self.prepared_state:
+            return False
+        try:
+            from .workflow import WorkflowRunner
+            return WorkflowRunner.refresh_work_scope(self.prepared_state, target_layer)
+        except Exception as exc:
+            QMessageBox.warning(self, "Scope niet bijgewerkt",
+                f"De brongegevens zijn behouden. De Scope-layout kon niet worden bijgewerkt: {exc}")
+            return False
+
     def open_station_names_csv(self, target_layer=None):
         if not self.prepared_state and target_layer is None:
             QMessageBox.warning(
@@ -3820,6 +3835,7 @@ class LSNetontwerpDialog(QDialog):
             )
             return
 
+        self.refresh_work_scope(review_layer)
         self.settings.setValue(
             self.SETTINGS_PREFIX + "station_names_csv", csv_path
         )
@@ -3965,6 +3981,7 @@ class LSNetontwerpDialog(QDialog):
                 )
             self._set_page_status(self.station_status_label, message)
             layer.updateExtents()
+            self.refresh_work_scope()
             if self.iface is not None:
                 self.iface.mapCanvas().refresh()
         finally:
@@ -4114,6 +4131,7 @@ class LSNetontwerpDialog(QDialog):
             )
         else:
             self._housing_progress_update(100, "Woningtype en ontwerpstroom bijgewerkt.")
+            self.refresh_work_scope(points)
             buildings = int(result.get("AANTAL_WONINGEN", 0))
             connections = int(result.get("AANTAL_AANSLUITINGEN", 0))
             self._set_page_status(
@@ -4414,7 +4432,7 @@ class LSNetontwerpDialog(QDialog):
                     "Hoogste Trafo gevonden.\n\n"
                 )
             info_message = (
-                "Het QGIS-werkproject en de ontwerpstroomlaag zijn gereed.\n\n"
+                "Het QGIS-werkproject, de ontwerpstroomlaag en de Scope-layout zijn gereed.\n\n"
                 "Stationsnamen toevoegen is optioneel: gebruik daarvoor "
                 "'1.2. Stationskoppeling' en '1.3. Nieuwbouw'.\n\n"
                 "Stroomwaarde handmatig wijzigen:\n"
@@ -4483,7 +4501,8 @@ class LSNetontwerpDialog(QDialog):
         except Exception as exc:
             self._finish_progress()
             self.progress_details.appendPlainText(str(exc))
-            self._show_clustering_diagnostic(exc, diagnostic_root, previous_reports)
+            new_root = Path(self.prepared_state["clustering_dir"])
+            self._show_clustering_diagnostic(exc, new_root, previous_reports if new_root == diagnostic_root else ())
             QMessageBox.critical(self, "Clustering niet afgerond — invoer behouden", str(exc))
             self.status_label.setText("Clustering niet afgerond. Bekijk de uitleg en het controleproject in de uitvoermap.")
             self.edit_values_button.setEnabled(True)
@@ -4494,21 +4513,21 @@ class LSNetontwerpDialog(QDialog):
             self.cluster_button.setEnabled(True)
         else:
             self._finish_progress(100)
-            self.status_label.setText(f"Gereed: {result['result_dir']}")
+            self.status_label.setText(("Gereed: " if result.get("presentation_complete") else "Berekening gereed; presentatie onvolledig: ") + result["clustering_dir"])
             self.cluster_button.setEnabled(True)
             self.station_names_button.setEnabled(False)
             self.new_buildings_button.setEnabled(False)
             QMessageBox.information(
                 self,
-                "LS-netontwerp gereed" + (" — met waarschuwingen" if result.get("warnings") else ""),
+                ("LS-netontwerp gereed" if result.get("presentation_complete") else "Clustering berekend — presentatie onvolledig") + (" — met waarschuwingen" if result.get("warnings") else ""),
                 ("\n\n".join(result.get("warnings", [])) + "\n\n" if result.get("warnings") else "") +
-                "De clustering is gereed.\n\n"
+                ("De clustering en alle basisbestanden zijn gereed.\n\n" if result.get("presentation_complete") else "Het berekende ontwerp is behouden. Gebruik Berekend project herstellen voor ontbrekende presentatiebestanden.\n\n") +
                 "Voor handmatige correcties:\n"
                 "1. Selecteer aansluitingen in 'Aansluitingen geclusterd'.\n"
                 "2. Selecteer precies één doelstation in 'Stations ontwerp'.\n"
                 "3. Klik in dit venster op '4. Clustering aanpassen'. De bekende "
                 "resultaatlagen worden automatisch ingevuld.\n\n"
-                f"Resultaatmap:\n{result['result_dir']}\n\n"
+                f"Resultaatmap:\n{result['clustering_dir']}\n\n"
                 f"QGIS-project:\n{result['project']}",
             )
         finally:

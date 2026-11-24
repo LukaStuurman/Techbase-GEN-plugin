@@ -46,6 +46,7 @@ def show_retired_stations(rules, directory):
                   if layer.customProperty("LSNetontwerp/retired_stations", False)]
     records = [(name, rule) for name, rule in rules.items() if rule.get("status") == "Te verwijderen"]
     if records:
+        Path(directory).mkdir(parents=True, exist_ok=True)
         memory = QgsVectorLayer("Point?crs=EPSG:28992", "Stations te verwijderen", "memory")
         memory.dataProvider().addAttributes([QgsField("Station", QVariant.String),
                                            QgsField("Status", QVariant.String), QgsField("KVA", QVariant.Double)])

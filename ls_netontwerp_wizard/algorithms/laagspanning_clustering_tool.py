@@ -22,6 +22,7 @@ from qgis.core import (
     QgsProcessing,
     QgsProcessingAlgorithm,
     QgsProcessingException,
+    QgsProcessingOutputBoolean,
     QgsProcessingOutputFile,
     QgsProcessingOutputVectorLayer,
     QgsProcessingParameterBoolean,
@@ -105,6 +106,7 @@ class LaagspanningClusteringAlgorithm(QgsProcessingAlgorithm):
     CONTROLEKAART_PDF = "CONTROLEKAART_PDF"
     QGIS_PROJECT = "QGIS_PROJECT"
     LAYOUT_TEMPLATE = "LAYOUT_TEMPLATE"
+    SCOPE_TEMPLATE = "SCOPE_TEMPLATE"
 
     def tr(self, text):
         return QCoreApplication.translate("LaagspanningClustering", text)
@@ -616,6 +618,9 @@ verzoek zichtbaar worden.
             )
         )
 
+        self.addOutput(QgsProcessingOutputFile(self.SCOPE_TEMPLATE, self.tr("Scope-layouttemplate")))
+        self.addOutput(QgsProcessingOutputBoolean("PRESENTATION_COMPLETE", self.tr("Alle presentatiebestanden gereed")))
+
     @staticmethod
     def _automatic_field_index(
         source,
@@ -736,6 +741,7 @@ verzoek zichtbaar worden.
         progress_start,
         progress_end,
         drop_prefixes=(),
+        feature_filter=None,
     ):
         """Write a source to one-layer GPKG with canonical calculation fields."""
         output_fields = QgsFields()
@@ -784,6 +790,8 @@ verzoek zichtbaar worden.
             for row, feature in enumerate(source.getFeatures()):
                 if feedback.isCanceled():
                     raise QgsProcessingException("Berekening geannuleerd.")
+                if feature_filter is not None and not feature_filter(feature):
+                    continue
                 output_feature = QgsFeature(output_fields)
                 output_feature.setGeometry(feature.geometry())
                 values = [feature.attribute(index) for index in attribute_indices]
@@ -897,10 +905,49 @@ verzoek zichtbaar worden.
         return environment
 
     @staticmethod
+    def _missing_map_artifacts(output_dir):
+        missing = []
+        for name, signature in (("clustering_overzicht.png", b"\x89PNG\r\n\x1a\n"),
+                                ("clustering_overzicht.pdf", b"%PDF-")):
+            path = Path(output_dir) / name
+            try:
+                with path.open("rb") as handle:
+                    if path.stat().st_size < 512 or handle.read(len(signature)) != signature:
+                        missing.append(name)
+            except OSError:
+                missing.append(name)
+        return missing
+
+    @staticmethod
+    def _validate_core_outputs(directory, write_shapefiles=False, has_plan=False):
+        """Check fresh outputs, never files left by an older calculation."""
+        directory = Path(directory)
+        gpkg = directory / "clustering_ontwerp.gpkg"
+        tables = ["aansluitingen_geclusterd", "stations_ontwerp", "clustergebieden",
+                  "cluster_kabelroutes", "sleuven_genood"]
+        if has_plan:
+            tables.append("plangebied")
+        for name in ("clustering_ontwerp.gpkg", "cluster_overzicht.csv", "LEESMIJ.md"):
+            path = directory / name
+            if not path.is_file() or not path.stat().st_size:
+                raise QgsProcessingException(f"Verplicht clusterresultaat ontbreekt of is leeg: {name}")
+        for table in tables:
+            layer = QgsVectorLayer(f"{gpkg}|layername={table}", table, "ogr")
+            if not layer.isValid():
+                raise QgsProcessingException(f"Ongeldige of ontbrekende resultaatlaag: {table}")
+        if write_shapefiles:
+            for table in tables:
+                for extension in (".shp", ".shx", ".dbf", ".prj"):
+                    path = directory / "shapefiles" / (table + extension)
+                    if not path.is_file() or not path.stat().st_size:
+                        raise QgsProcessingException(f"Onvolledige shapefile: {path.name}")
+
+    @staticmethod
     def _project_artifacts_valid(project_path, layout_path):
         """Verify both artifacts instead of trusting the worker exit code."""
         try:
-            if project_path.stat().st_size < 512 or layout_path.stat().st_size < 512:
+            scope_path = layout_path.parent / "scope.qpt"
+            if any(path.stat().st_size < 512 for path in (project_path, layout_path, scope_path)):
                 return False
             with zipfile.ZipFile(project_path, "r") as archive:
                 if archive.testzip() is not None:
@@ -913,19 +960,25 @@ verzoek zichtbaar worden.
                 project_xml = archive.read(project_members[0])
                 if b"clustering_ontwerp.gpkg" not in project_xml:
                     return False
+            root = ET.fromstring(project_xml)
+            layouts = {node.get("name") for node in root.iter("Layout")}
+            if not {"Scope", "Clustering overzicht"}.issubset(layouts):
+                return False
             ET.parse(layout_path)
+            ET.parse(scope_path)
             return True
         except (OSError, ET.ParseError, zipfile.BadZipFile, KeyError):
             return False
 
     def _create_qgis_project_with_retries(
-        self, project_runner, output_dir, copied_gpkg, feedback
+        self, project_runner, output_dir, copied_gpkg, feedback, repair_maps=False
     ):
         """Create and verify the QGIS artifacts, retrying QGIS 4.2 crashes."""
         project_path = output_dir / "clustering_ontwerp.qgz"
         layout_path = output_dir / "clustering_overzicht.qpt"
+        scope_path = output_dir / "scope.qpt"
         # Never accept files left by an older run in a reused output folder.
-        for artifact in (project_path, layout_path):
+        for artifact in (project_path, layout_path, scope_path):
             try:
                 artifact.unlink(missing_ok=True)
             except OSError as exc:
@@ -942,7 +995,7 @@ verzoek zichtbaar worden.
                     "QGIS 4.2-projectproces stopte onverwacht; automatische "
                     f"herstelpoging {attempt - 1} van 2..."
                 )
-                for artifact in (project_path, layout_path):
+                for artifact in (project_path, layout_path, scope_path):
                     try:
                         artifact.unlink(missing_ok=True)
                     except OSError:
@@ -954,6 +1007,7 @@ verzoek zichtbaar worden.
                     str(project_runner),
                     str(output_dir),
                     str(copied_gpkg),
+                    *(["--repair-maps"] if repair_maps and self._missing_map_artifacts(output_dir) else []),
                 ],
                 env=self._qgis_python_environment(),
                 capture_output=True,
@@ -993,6 +1047,8 @@ verzoek zichtbaar worden.
                 else f"projectproces eindigde met code {code_text}"
             )
             if project_valid:
+                if repair_maps and self._missing_map_artifacts(output_dir):
+                    feedback.pushWarning("Het QGIS-project is bruikbaar; controlekaart niet volledig geëxporteerd. Zie qgis_project_creation.log.")
                 if project_process.returncode != 0:
                     feedback.pushInfo(
                         "QGIS 4.2 meldde een afsluitfout, maar het QGIS-project "
@@ -1478,6 +1534,13 @@ verzoek zichtbaar worden.
         work_dir = Path(tempfile.mkdtemp(prefix="ls_clustering_invoer_"))
         run_output = work_dir / "resultaat"
         calculation_log = []
+        from ls_netontwerp_wizard.batch_editing import station_rules
+        policies = station_rules()
+        retired_existing = {
+            name for name, rule in policies.items()
+            if rule.get("type", "").casefold() == "bestaand"
+            and rule.get("status") == "Te verwijderen"
+        }
         try:
             feedback.pushInfo("Invoerlagen voorbereiden...")
             points_path = work_dir / "aansluitingen.gpkg"
@@ -1568,6 +1631,7 @@ verzoek zichtbaar worden.
                 feedback,
                 17,
                 19,
+                feature_filter=lambda feature: str(feature.attribute(station_name_index)).strip() not in retired_existing,
             )
             if station_enclosures is not None:
                 self._write_clean_source(
@@ -1634,8 +1698,6 @@ verzoek zichtbaar worden.
                 connection_cables is not None
                 and connection_function_index is not None
             )
-            from ls_netontwerp_wizard.batch_editing import station_rules
-            policies = station_rules()
             engine.EXCLUDED_STATION_AREAS = [rule for rule in policies.values()
                                              if rule.get("status") == "Vervallen"]
             engine.PINNED_NEW_STATIONS = [{**rule, "name": name} for name, rule in policies.items()
@@ -1643,11 +1705,12 @@ verzoek zichtbaar worden.
             engine.RESERVED_STATION_NAMES = set(policies)
             engine.RETIRED_STATION_NAMES = {
                 name for name,rule in policies.items()
-                if rule.get("status") == "Vervallen"
+                if rule.get("status") in ("Te verwijderen", "Vervallen")
             }
             engine.STATION_CAPACITY_OVERRIDES = {name: rule["kva"] for name, rule in policies.items()
                                                  if rule.get("capacity_override") and not rule.get("status")}
             engine.STATIONS_PATH = stations_path
+            engine.STATION_CAPACITY_FIELD = "Status" if selected_capacity_name else None
             engine.STATION_ENCLOSURES_PATH = (
                 station_enclosures_path if station_enclosures is not None else None
             )
@@ -1688,11 +1751,13 @@ verzoek zichtbaar worden.
 
             engine.log = qgis_log
             engine.main()
+            self._validate_core_outputs(run_output, write_shapefiles, plan_area is not None)
             feedback.setProgress(95)
 
-            for filename in ("clustering_overzicht.png", "clustering_overzicht.pdf", "clustering_overzicht.qpt", "clustering_waarschuwingen.json"):
+            for filename in ("clustering_overzicht.png", "clustering_overzicht.pdf", "clustering_overzicht.qpt", "scope.qpt", "clustering_waarschuwingen.json"):
                 (output_dir / filename).unlink(missing_ok=True)
             shutil.copytree(run_output, output_dir, dirs_exist_ok=True)
+            self._validate_core_outputs(output_dir, write_shapefiles, plan_area is not None)
             copied_gpkg = output_dir / "clustering_ontwerp.gpkg"
             # Keep every existing station available for the current-situation
             # layout, including stations not used in the final design.
@@ -1704,6 +1769,14 @@ verzoek zichtbaar worden.
                 if not original_stations.isValid():
                     raise QgsProcessingException("De oorspronkelijke stationsinventaris kon niet worden geopend voor de bestaande situatie.")
                 self._write_clean_source(original_stations, scope_stations, "stations",
+                                         [("Stationsnaa", station_name_index, QVariant.String),
+                                          ("Status", status_index, QVariant.String)],
+                                         context, feedback, 95, 95)
+            elif retired_existing:
+                # The calculation snapshot excludes retired stations. Scope
+                # still represents the original inventory, including memory
+                # layers and selected Processing feature sources.
+                self._write_clean_source(stations, scope_stations, "stations",
                                          [("Stationsnaa", station_name_index, QVariant.String),
                                           ("Status", status_index, QVariant.String)],
                                          context, feedback, 95, 95)
@@ -1733,12 +1806,13 @@ verzoek zichtbaar worden.
                 )
             try:
                 self._create_qgis_project_with_retries(
-                    project_runner, output_dir, copied_gpkg, feedback
+                    project_runner, output_dir, copied_gpkg, feedback, True
                 )
             except Exception as project_error:
                 if feedback.isCanceled() or "geannuleerd" in str(project_error).casefold():
                     raise
                 (output_dir / "clustering_overzicht.qpt").unlink(missing_ok=True)
+                (output_dir / "scope.qpt").unlink(missing_ok=True)
                 self._create_basic_result_project(output_dir, copied_gpkg)
                 warning_path = output_dir / "clustering_waarschuwingen.json"
                 warnings = json.loads(warning_path.read_text(encoding="utf-8")) if warning_path.exists() else []
@@ -1765,7 +1839,20 @@ verzoek zichtbaar worden.
         if not gpkg.exists():
             raise QgsProcessingException("De rekenkern heeft geen resultaat-GeoPackage gemaakt.")
 
-        feedback.pushInfo(f"Gereed. Resultaten staan in: {output_dir}")
+        missing_maps = self._missing_map_artifacts(output_dir)
+        project_file = output_dir / "clustering_ontwerp.qgz"
+        layout_file = output_dir / "clustering_overzicht.qpt"
+        layouts_valid = self._project_artifacts_valid(project_file, layout_file)
+        presentation_complete = layouts_valid and not missing_maps
+        warning_file = output_dir / "clustering_waarschuwingen.json"
+        warnings = json.loads(warning_file.read_text(encoding="utf-8")) if warning_file.exists() else []
+        if not missing_maps:
+            warnings = [item for item in warnings if not item.startswith("De clustering is berekend, maar de overzichtskaart kon niet worden geëxporteerd:")]
+        elif not any("overzichtskaart" in item for item in warnings):
+            warnings.append("Ontbrekende of ongeldige controlekaartbestanden: " + ", ".join(missing_maps))
+        if warnings or warning_file.exists():
+            warning_file.write_text(json.dumps(warnings, ensure_ascii=False, indent=2), encoding="utf-8")
+        feedback.pushInfo(("Gereed." if presentation_complete else "Berekening gereed; presentatie onvolledig.") + f" Resultaten staan in: {output_dir}")
         result = {
             self.UITVOERMAP: str(output_dir),
             self.AANSLUITINGEN_UIT: f"{gpkg}|layername=aansluitingen_geclusterd",
@@ -1775,10 +1862,12 @@ verzoek zichtbaar worden.
             self.SLEUVEN_GENOOD_UIT: f"{gpkg}|layername=sleuven_genood",
             self.OVERZICHT_CSV: str(output_dir / "cluster_overzicht.csv"),
             self.GEOPACKAGE: str(gpkg),
-            self.CONTROLEKAART: str(output_dir / "clustering_overzicht.png") if (output_dir / "clustering_overzicht.png").exists() else "",
-            self.CONTROLEKAART_PDF: str(output_dir / "clustering_overzicht.pdf") if (output_dir / "clustering_overzicht.pdf").exists() else "",
+            self.CONTROLEKAART: str(output_dir / "clustering_overzicht.png") if "clustering_overzicht.png" not in missing_maps else "",
+            self.CONTROLEKAART_PDF: str(output_dir / "clustering_overzicht.pdf") if "clustering_overzicht.pdf" not in missing_maps else "",
             self.QGIS_PROJECT: str(output_dir / "clustering_ontwerp.qgz"),
-            self.LAYOUT_TEMPLATE: str(output_dir / "clustering_overzicht.qpt") if (output_dir / "clustering_overzicht.qpt").exists() else "",
+            self.LAYOUT_TEMPLATE: str(layout_file) if layouts_valid else "",
+            self.SCOPE_TEMPLATE: str(output_dir / "scope.qpt") if layouts_valid else "",
+            "PRESENTATION_COMPLETE": presentation_complete,
         }
         if plan_area is not None:
             result[self.PLANGEBIED_UIT] = f"{gpkg}|layername=plangebied"

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import importlib.util
+import filecmp
 import json
 import os
 import re
+import shutil
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -738,8 +741,64 @@ class WorkflowRunner:
         project.writeEntry("LSNetontwerp", "fase", state["status"])
         if "station_rules" in state:
             project.writeEntry("LSNetontwerp", "station_rules", json.dumps(state["station_rules"], ensure_ascii=False))
-        project.write()
+        if project.fileName() and not project.write():
+            raise QgsProcessingException("Het QGIS-project kon niet worden opgeslagen.")
         return state
+
+    @staticmethod
+    def refresh_work_scope(state, target_layer=None, *, save=True):
+        """Update the one Scope layout only in the original work project."""
+        from .algorithms.laagspanning_clustering_lib.scope_layout import add_scope_layout
+        project = QgsProject.instance()
+        work_path = state.get("work_project")
+        if not work_path or not project.fileName() or Path(project.fileName()).resolve() != Path(work_path).resolve():
+            return False
+        points_uri = WorkflowRunner._layer(state["points_gpkg"], state.get("points_layer", Path(state["points_gpkg"]).stem))
+        points = WorkflowRunner._project_layer_by_source(points_uri)
+        if target_layer is not None and (points is None or points.id() != target_layer.id()):
+            return False
+        if points is None or not points.isValid():
+            points = QgsVectorLayer(points_uri, "LS-aansluitingen ontwerpstroom", "ogr")
+        if not points.isValid():
+            raise QgsProcessingException("De ontwerpstroomlaag voor Scope kan niet worden geopend.")
+        values = state["values"]
+        stations_uri = WorkflowRunner._layer(state["import_gpkg"], values["layer_stations"])
+        stations = WorkflowRunner._project_layer_by_source(stations_uri)
+        if stations is None or not stations.isValid():
+            stations = QgsVectorLayer(stations_uri, "Bestaande stations", "ogr")
+        if not stations.isValid():
+            raise QgsProcessingException("De bestaande stationslaag voor Scope kan niet worden geopend.")
+        loaded = {"aansluitingen_geclusterd": points, "stations_ontwerp": stations}
+        if state.get("plan_gpkg"):
+            plan_uri = WorkflowRunner._layer(state["plan_gpkg"], "plangebied")
+            plan = WorkflowRunner._project_layer_by_source(plan_uri)
+            if plan is None:
+                plan = QgsVectorLayer(plan_uri, "Plangebied", "ogr")
+                if plan.isValid():
+                    project.addMapLayer(plan, False)
+            if plan.isValid():
+                loaded["plangebied"] = plan
+        try:
+            colors = json.loads(str(points.customProperty("LSNetontwerp/station_colors", "{}")))
+        except (TypeError, ValueError):
+            colors = {}
+        output_dir = Path(state["result_dir"]) / "04_scope"
+        output_dir.mkdir(parents=True, exist_ok=True)
+        (output_dir / "scope_invoer.json").write_text(json.dumps({
+            "points_uri": points_uri, "stations_uri": stations_uri,
+            "station_field": values.get("field_station_name", "Station"),
+            "current_field": values.get("field_design_current", "Hoogste Trafo"),
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
+        add_scope_layout(project, None, loaded, output_dir, {}, context={
+            "station_field": values.get("field_station_name", "Station"),
+            "current_field": values.get("field_design_current", "Hoogste Trafo"),
+            "station_colors": colors if isinstance(colors, dict) else {},
+            "only_plan": bool(values.get("only_plan", False)),
+        }, work_scope=True)
+        state["scope_template"] = str(output_dir / "scope.qpt")
+        if save:
+            WorkflowRunner._write_state(state)
+        return True
 
     def prepare(self):
         cpu_threads = self._configure_cpu_threads()
@@ -749,6 +808,7 @@ class WorkflowRunner:
         housing_gpkg = result_dir / "03_woningtypen.gpkg"
         points_gpkg = result_dir / "04_ls_aansluitingen.gpkg"
         clustering_dir = result_dir / "05_clustering"
+        clustering_dir.mkdir(parents=True, exist_ok=True)
         work_project = self._initialize_work_project(result_dir)
 
         self._run_algorithm(
@@ -1031,9 +1091,10 @@ class WorkflowRunner:
             "points_layer": points_layer_name,
             "clustering_dir": str(clustering_dir),
         }
+        self.refresh_work_scope(state, review_layer, save=False)
         self.progress(
             55,
-            "Controlefase: controleer aansluitingen, woningtypen en bestaande stations",
+            "Controlefase: Scope-layout gereed; controleer aansluitingen, woningtypen en bestaande stations",
         )
         return self._write_state(state)
 
@@ -1041,8 +1102,18 @@ class WorkflowRunner:
         if not state:
             raise QgsProcessingException("Er is geen voorbereide ontwerpstroomfase")
         from .batch_editing import station_rules
-        state["station_rules"] = station_rules() or state.get("station_rules", {})
-        QgsProject.instance().writeEntry("LSNetontwerp", "station_rules", json.dumps(state["station_rules"], ensure_ascii=False))
+        project = QgsProject.instance()
+        current_rules = station_rules()
+        _stored_rules, has_project_rules = project.readEntry("LSNetontwerp", "station_rules", "")
+        state_file, _ = project.readEntry("LSNetontwerp", "state_file", "")
+        # Clearing the last rule with undo is an authoritative empty result.
+        # Only a headless resume without project metadata needs the supplied
+        # state's fallback; the dialog may still hold rules from before undo.
+        if current_rules or has_project_rules or (state_file and Path(state_file).is_file()):
+            state["station_rules"] = current_rules
+        else:
+            state.setdefault("station_rules", {})
+        project.writeEntry("LSNetontwerp", "station_rules", json.dumps(state["station_rules"], ensure_ascii=False))
         self.v = dict(state["values"])
         cpu_threads = self._configure_cpu_threads()
         result_dir = Path(state["result_dir"])
@@ -1073,6 +1144,15 @@ class WorkflowRunner:
                     raise QgsProcessingException(
                         "Open bewerkingen in de BAG-woningtypenlaag konden niet worden opgeslagen"
                     )
+        # OGR may still hold the previous result open on Windows.
+        if (clustering_dir / "clustering_ontwerp.gpkg").is_file():
+            index = 2
+            while (result_dir / f"05_clustering_{index:02d}").exists():
+                index += 1
+            clustering_dir = result_dir / f"05_clustering_{index:02d}"
+            state["clustering_dir"] = str(clustering_dir)
+        clustering_dir.mkdir(parents=True, exist_ok=True)
+        self.refresh_work_scope(state, save=False)
         state["status"] = "clustering_bezig"
         self._write_state(state)
 
@@ -1149,7 +1229,7 @@ class WorkflowRunner:
         )
 
         project = Path(clustering_result.get("QGIS_PROJECT", ""))
-        if not project.exists():
+        if not project.is_file() or project.stat().st_size == 0:
             raise QgsProcessingException("De clustering schreef geen geldig QGIS-project")
         if self.v["open_project"]:
             self.progress(99, "QGIS-project openen")
@@ -1158,10 +1238,11 @@ class WorkflowRunner:
                     "Het resultaat is gereed, maar het QGIS-project kon niet worden geopend"
                 )
 
-        self.progress(100, "Volledig LS-netontwerp gereed")
         warning_path = clustering_dir / "clustering_waarschuwingen.json"
         warnings = json.loads(warning_path.read_text(encoding="utf-8")) if warning_path.exists() else []
-        state["status"] = "gereed"
+        complete = bool(clustering_result.get("PRESENTATION_COMPLETE", False))
+        state["status"] = "gereed" if complete else "presentatie_onvolledig"
+        self.progress(100, "Volledig LS-netontwerp gereed" if complete else "Berekening gereed; presentatie onvolledig")
         state["warnings"] = warnings
         state["final_project"] = str(project)
         self._write_state(state)
@@ -1172,6 +1253,8 @@ class WorkflowRunner:
             "pdf": clustering_result.get("CONTROLEKAART_PDF", ""),
             "png": clustering_result.get("CONTROLEKAART", ""),
             "warnings": warnings,
+            "presentation_complete": complete,
+            "clustering_dir": str(clustering_dir),
         }
 
     def recover_project(self, state):
@@ -1196,14 +1279,67 @@ class WorkflowRunner:
             manifest.write_text(json.dumps(scope_context, ensure_ascii=False, indent=2), encoding="utf-8")
         self.progress(10, "Berekende clustering openen voor projectherstel")
         feedback = StageFeedback(self.progress, 10, 95, "QGIS-project herstellen")
-        project_path, _layout_path = algorithm._create_qgis_project_with_retries(project_runner, output_dir, gpkg, feedback)
-        state["status"] = "gereed"
+        # A failed repair must not destroy a still usable project or the
+        # user's saved layouts. Keep these outside the worker's artifact paths
+        # while it retries; the numerical GeoPackage is never replaced here.
+        artifacts = ("clustering_ontwerp.qgz", "clustering_overzicht.qpt", "scope.qpt",
+                     "clustering_overzicht.png", "clustering_overzicht.pdf")
+        backup_dir = Path(tempfile.mkdtemp(prefix="projectherstel_backup_", dir=output_dir))
+        try:
+            for name in artifacts:
+                path = output_dir / name
+                if path.is_file():
+                    shutil.copy2(path, backup_dir / name)
+        except Exception:
+            shutil.rmtree(backup_dir, ignore_errors=True)
+            raise
+        try:
+            project_path, _layout_path = algorithm._create_qgis_project_with_retries(
+                project_runner, output_dir, gpkg, feedback, True)
+            if not algorithm._project_artifacts_valid(project_path, _layout_path):
+                raise QgsProcessingException("Het herstelde QGIS-project of de layouttemplates zijn ongeldig.")
+        except Exception as error:
+            failures = []
+            for name in artifacts:
+                path, saved = output_dir / name, backup_dir / name
+                try:
+                    if saved.is_file():
+                        if not path.is_file() or not filecmp.cmp(saved, path, shallow=False):
+                            shutil.copy2(saved, path)
+                    elif path.is_file():
+                        path.unlink()
+                except OSError as restore_error:
+                    failures.append(f"{name}: {restore_error}")
+            if failures:
+                # Retain the backup if Windows/file permissions prevent a
+                # rollback, and report its exact location for recovery.
+                raise QgsProcessingException(
+                    f"Projectherstel mislukt: {error}. Vorige bestanden zijn bewaard in {backup_dir}. "
+                    "Terugplaatsen niet volledig gelukt: " + "; ".join(failures)) from error
+            shutil.rmtree(backup_dir, ignore_errors=True)
+            raise
+        shutil.rmtree(backup_dir, ignore_errors=True)
+        # Maps are exported from the completed design, even when the original
+        # preparation/source metadata is no longer present in an older state.
+        missing = algorithm._missing_map_artifacts(output_dir)
+        state["status"] = "presentatie_onvolledig" if missing else "gereed"
+        warning_path = output_dir / "clustering_waarschuwingen.json"
+        warnings = json.loads(warning_path.read_text(encoding="utf-8")) if warning_path.exists() else []
+        warnings = [warning for warning in warnings
+                    if not warning.startswith(("De clustering is berekend. Het basisproject",
+                                               "De clustering is berekend, maar de overzichtskaart",
+                                               "Ontbrekende of ongeldige controlekaartbestanden:"))]
+        if missing:
+            warnings.append("Ontbrekende of ongeldige controlekaartbestanden: " + ", ".join(missing))
+        if warnings or warning_path.exists():
+            warning_path.write_text(json.dumps(warnings, ensure_ascii=False, indent=2), encoding="utf-8")
+        state["warnings"] = warnings
         state["final_project"] = str(project_path)
         if state["values"].get("open_project", True):
             if not QgsProject.instance().read(str(project_path)):
                 raise QgsProcessingException("Het project is hersteld, maar kon niet worden geopend.")
         self._write_state(state)
-        self.progress(100, "QGIS-project en printlayout hersteld")
+        self.progress(100, "QGIS-project en printlayout hersteld" if not missing else "QGIS-project hersteld; controlekaart onvolledig")
         return project_path
 
     def run(self):

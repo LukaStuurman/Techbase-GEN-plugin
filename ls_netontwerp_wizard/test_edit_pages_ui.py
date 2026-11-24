@@ -137,12 +137,19 @@ def main():
     assert "1" in dialog.value_selection_label.text()
     assert dialog.value_category_combo.currentData() == "Huishoudelijk"
     assert dialog.zero_current_page.refresh() == 1
-    assert dialog.zero_current_page.table.columnCount() == 13
     table_headers = [
         dialog.zero_current_page.table.horizontalHeaderItem(index).text()
         for index in range(dialog.zero_current_page.table.columnCount())
     ]
+    # Gas/source metadata added a column; verify the actual editing contract
+    # by header instead of tying the test to an obsolete column count.
+    assert dialog.zero_current_page.table.rowCount() == 1
+    assert len(table_headers) == len(set(table_headers))
     assert {
+        "FID",
+        "Gebruiksdoel",
+        "Doorlaatwaarde",
+        "Gas (bron)",
         "Trafo verbruik (A)",
         "Kabel verbruik (A)",
         "Trafo opwek (A)",
@@ -150,6 +157,11 @@ def main():
         "Hoogste Trafo (A)",
         "Hoogste Kabel (A)",
     }.issubset(table_headers)
+    gas_cell = dialog.zero_current_page.table.item(0, table_headers.index("Gas (bron)"))
+    assert gas_cell.text() == "Onbekend (leeg)"
+    for heading in ("Trafo verbruik (A)", "Kabel verbruik (A)", "Trafo opwek (A)",
+                    "Kabel opwek (A)", "Hoogste Trafo (A)", "Hoogste Kabel (A)"):
+        assert float(dialog.zero_current_page.table.item(0, table_headers.index(heading)).text()) == 0.0
     dialog.value_category_combo.setCurrentIndex(
         dialog.value_category_combo.findData("Zakelijk")
     )

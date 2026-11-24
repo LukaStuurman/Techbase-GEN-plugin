@@ -1,11 +1,12 @@
 """Late plan snapshots, configurable algorithm parameters and BAG boundary routes."""
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 from unittest.mock import patch
 
-from qgis.core import (QgsApplication, QgsFeature, QgsField, QgsGeometry, QgsProject,
+from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsFeature, QgsField, QgsGeometry, QgsProject,
     QgsVectorFileWriter, QgsVectorLayer)
 from qgis.PyQt.QtCore import QVariant
 
@@ -24,6 +25,7 @@ def main():
     from ls_netontwerp_wizard.workflow import WorkflowRunner
     project = QgsProject.instance()
     project.clear()
+    project.setCrs(QgsCoordinateReferenceSystem("EPSG:28992"))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         root = Path(tmp)
         project.setFileName(str(root / "work.qgz"))
@@ -44,13 +46,30 @@ def main():
         points.setCustomProperty("LSNetontwerp/review_current_layer", True)
         host = LSNetontwerpDashboardDialog(None)
         values = host.values()
-        values.update(open_project=False, auto_cpu_threads=False, cpu_threads=1, field_design_current="Kabelstroom", max_route=700)
+        values.update(open_project=False, auto_cpu_threads=False, cpu_threads=1,
+                      field_design_current="Kabelstroom", max_route=700,
+                      layer_stations="stations", field_station_name="Station")
+        stations = QgsVectorLayer("Point?crs=EPSG:28992", "stations", "memory")
+        stations.dataProvider().addAttributes([QgsField("Station", QVariant.String)])
+        stations.updateFields()
+        station = QgsFeature(stations.fields())
+        station.setAttributes(["S1"])
+        station.setGeometry(QgsGeometry.fromWkt("POINT(156400 380742)"))
+        assert stations.dataProvider().addFeatures([station])[0]
+        options.layerName = "stations"
+        assert QgsVectorFileWriter.writeAsVectorFormatV3(stations, str(root / "import.gpkg"),
+            project.transformContext(), options)[0] == QgsVectorFileWriter.NoError
         state = {"status": "ontwerpstroom_controleren", "version": 1, "values": values,
             "result_dir": str(root), "work_project": str(root / "work.qgz"), "import_gpkg": str(root / "import.gpkg"),
             "points_gpkg": str(source_path), "points_layer": "points", "plan_gpkg": "", "clustering_dir": str(root / "clusters")}
         WorkflowRunner._write_state(state)
         host._restore_prepared_state()
         assert host.widgets["field_design_current"].text() == "Kabelstroom"
+        scope = project.layoutManager().layoutByName("Scope")
+        assert scope is not None
+        scope_points = next(layer for layer in scope.itemById("scopekaart").layers()
+                            if layer.customProperty("LSNetontwerp/scope_role", "") == "connections")
+        assert [float(f["Ontwerp_A"]) for f in scope_points.getFeatures()] == [7.5]
         host.widgets["max_route"].setValue(777)
         plan = QgsVectorLayer("Polygon?crs=EPSG:4326", "Later toegevoegd plangebied", "memory")
         plan.dataProvider().addAttributes([QgsField("name", QVariant.String)])
@@ -97,7 +116,7 @@ def main():
 
             def _run_algorithm(self, key, parameters, *args):
                 captured.update(parameters)
-                return {"QGIS_PROJECT": str(final_project)}
+                return {"QGIS_PROJECT": str(final_project), "PRESENTATION_COMPLETE": True}
 
         CaptureRunner(saved["values"], lambda *_: None).cluster(saved)
         assert captured["ONTWERPSTROOM_VELD"] == "Kabelstroom"
@@ -140,7 +159,9 @@ def main():
         fake.close()
         project.clear()
     print("CLUSTERING_OPTIONS_TEST_OK (late selected plan, CRS, saved settings, Advanced edits, actual algorithm parameters, repeat runs, boundary tolerance, courtyard routing)", flush=True)
-    app.exitQgis()
+    # Native Qt objects remain referenced by this integration fixture; avoid
+    # a second teardown after all project/layer assertions have completed.
+    os._exit(0)
 
 
 if __name__ == "__main__":

@@ -14,10 +14,13 @@ def main(output_directory: str, geopackage: str) -> int:
     diagnostic_log.flush()
     faulthandler.enable(file=diagnostic_log, all_threads=True)
     library_directory = Path(__file__).resolve().parent
+    sys.path.insert(0, str(library_directory.parents[2]))  # package parent, also in isolated QGIS
     sys.path.insert(0, str(library_directory))
     import maak_clustering_engine as engine
 
     os.environ["LS_QGIS_PROJECT_WORKER"] = "1"
+    if "--repair-maps" in sys.argv:
+        os.environ["LS_QGIS_EXPORT_MISSING_MAPS"] = "1"
     engine.OUT = Path(output_directory).resolve()
     result = engine.make_qgis_project(Path(geopackage).resolve())
     if result is None or not Path(result).exists():
