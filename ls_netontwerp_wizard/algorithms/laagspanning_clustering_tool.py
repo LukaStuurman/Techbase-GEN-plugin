@@ -741,6 +741,7 @@ verzoek zichtbaar worden.
         progress_start,
         progress_end,
         drop_prefixes=(),
+        feature_filter=None,
     ):
         """Write a source to one-layer GPKG with canonical calculation fields."""
         output_fields = QgsFields()
@@ -789,6 +790,8 @@ verzoek zichtbaar worden.
             for row, feature in enumerate(source.getFeatures()):
                 if feedback.isCanceled():
                     raise QgsProcessingException("Berekening geannuleerd.")
+                if feature_filter is not None and not feature_filter(feature):
+                    continue
                 output_feature = QgsFeature(output_fields)
                 output_feature.setGeometry(feature.geometry())
                 values = [feature.attribute(index) for index in attribute_indices]
@@ -1531,6 +1534,13 @@ verzoek zichtbaar worden.
         work_dir = Path(tempfile.mkdtemp(prefix="ls_clustering_invoer_"))
         run_output = work_dir / "resultaat"
         calculation_log = []
+        from ls_netontwerp_wizard.batch_editing import station_rules
+        policies = station_rules()
+        retired_existing = {
+            name for name, rule in policies.items()
+            if rule.get("type", "").casefold() == "bestaand"
+            and rule.get("status") == "Te verwijderen"
+        }
         try:
             feedback.pushInfo("Invoerlagen voorbereiden...")
             points_path = work_dir / "aansluitingen.gpkg"
@@ -1621,6 +1631,7 @@ verzoek zichtbaar worden.
                 feedback,
                 17,
                 19,
+                feature_filter=lambda feature: str(feature.attribute(station_name_index)).strip() not in retired_existing,
             )
             if station_enclosures is not None:
                 self._write_clean_source(
@@ -1687,8 +1698,6 @@ verzoek zichtbaar worden.
                 connection_cables is not None
                 and connection_function_index is not None
             )
-            from ls_netontwerp_wizard.batch_editing import station_rules
-            policies = station_rules()
             engine.EXCLUDED_STATION_AREAS = [rule for rule in policies.values()
                                              if rule.get("status") == "Vervallen"]
             engine.PINNED_NEW_STATIONS = [{**rule, "name": name} for name, rule in policies.items()
@@ -1696,11 +1705,12 @@ verzoek zichtbaar worden.
             engine.RESERVED_STATION_NAMES = set(policies)
             engine.RETIRED_STATION_NAMES = {
                 name for name,rule in policies.items()
-                if rule.get("status") == "Vervallen"
+                if rule.get("status") in ("Te verwijderen", "Vervallen")
             }
             engine.STATION_CAPACITY_OVERRIDES = {name: rule["kva"] for name, rule in policies.items()
                                                  if rule.get("capacity_override") and not rule.get("status")}
             engine.STATIONS_PATH = stations_path
+            engine.STATION_CAPACITY_FIELD = "Status" if selected_capacity_name else None
             engine.STATION_ENCLOSURES_PATH = (
                 station_enclosures_path if station_enclosures is not None else None
             )
@@ -1759,6 +1769,14 @@ verzoek zichtbaar worden.
                 if not original_stations.isValid():
                     raise QgsProcessingException("De oorspronkelijke stationsinventaris kon niet worden geopend voor de bestaande situatie.")
                 self._write_clean_source(original_stations, scope_stations, "stations",
+                                         [("Stationsnaa", station_name_index, QVariant.String),
+                                          ("Status", status_index, QVariant.String)],
+                                         context, feedback, 95, 95)
+            elif retired_existing:
+                # The calculation snapshot excludes retired stations. Scope
+                # still represents the original inventory, including memory
+                # layers and selected Processing feature sources.
+                self._write_clean_source(stations, scope_stations, "stations",
                                          [("Stationsnaa", station_name_index, QVariant.String),
                                           ("Status", status_index, QVariant.String)],
                                          context, feedback, 95, 95)

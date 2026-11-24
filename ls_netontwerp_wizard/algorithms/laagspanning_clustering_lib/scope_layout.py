@@ -18,10 +18,10 @@ from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransfor
     QgsVectorLayer, QgsVectorLayerSimpleLabeling, QgsVariantUtils)
 
 try:
-    from .layout_style_utils import configure_layout_style, ensure_scope_connection_labels, ensure_connections_legend
+    from .layout_style_utils import configure_layout_style, ensure_scope_connection_labels, ensure_connections_legend, map_grid_enum
     from ...scope_contrast_colors import choose_scope_colors
 except ImportError:
-    from layout_style_utils import configure_layout_style, ensure_scope_connection_labels, ensure_connections_legend
+    from layout_style_utils import configure_layout_style, ensure_scope_connection_labels, ensure_connections_legend, map_grid_enum
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
     from ls_netontwerp_wizard.scope_contrast_colors import choose_scope_colors
@@ -341,14 +341,14 @@ def _new_scope_layout(project, map_extent, map_crs):
     coordinate_grid.setEnabled(True)
     coordinate_grid.setIntervalX(interval)
     coordinate_grid.setIntervalY(interval)
-    coordinate_grid.setStyle(getattr(Qgis, "MapGridStyle", QgsLayoutItemMapGrid).LineCrosses)
+    coordinate_grid.setStyle(map_grid_enum("MapGridStyle", "LineCrosses", "Cross"))
     coordinate_grid.setCrossLength(1.4)
     coordinate_grid.setLineSymbol(
         QgsLineSymbol.createSimple(
             {"color": "75,75,75,255", "width": "0.28"}
         )
     )
-    coordinate_grid.setFrameStyle(getattr(Qgis, "MapGridFrameStyle", QgsLayoutItemMapGrid).Zebra)
+    coordinate_grid.setFrameStyle(map_grid_enum("MapGridFrameStyle", "Zebra"))
     coordinate_grid.setFrameWidth(4.0)
     coordinate_grid.setFramePenSize(0.25)
     coordinate_grid.setFramePenColor(QColor(75, 75, 75))
@@ -362,29 +362,29 @@ def _new_scope_layout(project, map_extent, map_crs):
     coordinate_grid.setAnnotationFont(coordinate_font)
     coordinate_grid.setAnnotationFontColor(QColor(75, 75, 75))
     for side in (
-        getattr(Qgis, "MapGridBorderSide", QgsLayoutItemMapGrid).Left,
-        getattr(Qgis, "MapGridBorderSide", QgsLayoutItemMapGrid).Right,
-        getattr(Qgis, "MapGridBorderSide", QgsLayoutItemMapGrid).Bottom,
-        getattr(Qgis, "MapGridBorderSide", QgsLayoutItemMapGrid).Top,
+        map_grid_enum("MapGridBorderSide", "Left"),
+        map_grid_enum("MapGridBorderSide", "Right"),
+        map_grid_enum("MapGridBorderSide", "Bottom"),
+        map_grid_enum("MapGridBorderSide", "Top"),
     ):
         coordinate_grid.setAnnotationPosition(
-            getattr(Qgis, "MapGridAnnotationPosition", QgsLayoutItemMapGrid).OutsideMapFrame, side
+            map_grid_enum("MapGridAnnotationPosition", "OutsideMapFrame"), side
         )
     coordinate_grid.setAnnotationDirection(
-        getattr(Qgis, "MapGridAnnotationDirection", QgsLayoutItemMapGrid).Vertical,
-        getattr(Qgis, "MapGridBorderSide", QgsLayoutItemMapGrid).Left,
+        map_grid_enum("MapGridAnnotationDirection", "Vertical"),
+        map_grid_enum("MapGridBorderSide", "Left"),
     )
     coordinate_grid.setAnnotationDirection(
-        getattr(Qgis, "MapGridAnnotationDirection", QgsLayoutItemMapGrid).VerticalDescending,
-        getattr(Qgis, "MapGridBorderSide", QgsLayoutItemMapGrid).Right,
+        map_grid_enum("MapGridAnnotationDirection", "VerticalDescending"),
+        map_grid_enum("MapGridBorderSide", "Right"),
     )
     coordinate_grid.setAnnotationDirection(
-        getattr(Qgis, "MapGridAnnotationDirection", QgsLayoutItemMapGrid).Horizontal,
-        getattr(Qgis, "MapGridBorderSide", QgsLayoutItemMapGrid).Bottom,
+        map_grid_enum("MapGridAnnotationDirection", "Horizontal"),
+        map_grid_enum("MapGridBorderSide", "Bottom"),
     )
     coordinate_grid.setAnnotationDirection(
-        getattr(Qgis, "MapGridAnnotationDirection", QgsLayoutItemMapGrid).Horizontal,
-        getattr(Qgis, "MapGridBorderSide", QgsLayoutItemMapGrid).Top,
+        map_grid_enum("MapGridAnnotationDirection", "Horizontal"),
+        map_grid_enum("MapGridBorderSide", "Top"),
     )
     map_item.grids().addGrid(coordinate_grid)
 

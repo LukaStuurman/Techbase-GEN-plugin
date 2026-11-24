@@ -32,6 +32,15 @@ CONNECTION_LEGEND_PROPERTY = "LSNetontwerp/connections_legend"
 SCOPE_CONNECTION_LABEL_PROPERTY = "LSNetontwerp/scope_centered_current_labels"
 
 
+def map_grid_enum(enum_name, member_name, legacy_member=None):
+    """Resolve grid enums moved to Qgis in 4.0, including renamed members."""
+    enum = getattr(Qgis, enum_name, None)
+    if enum is not None:
+        return getattr(enum, member_name)
+    from qgis.core import QgsLayoutItemMapGrid
+    return getattr(QgsLayoutItemMapGrid, legacy_member or member_name)
+
+
 def ensure_connection_labels(layer, *, label_scale=None, around_point=False):
     """Restore missing current labels without replacing an existing label style."""
     if not isinstance(layer, QgsVectorLayer) or layer.fields().lookupField("Ontwerp_A") < 0:

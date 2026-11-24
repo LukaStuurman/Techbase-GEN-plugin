@@ -99,8 +99,20 @@ def main():
         with zipfile.ZipFile(fake_project, "w") as archive:
             archive.writestr("fake.qgs", '<qgis><datasource>clustering_ontwerp.gpkg</datasource><Layouts><Layout name="Clustering overzicht"/></Layouts>' + " " * 600 + "</qgis>")
         assert not algorithm._project_artifacts_valid(fake_project, template)
+        # Older/custom workprojects need not keep the original input layers
+        # in the tree. Their valid persisted sources still update the Scope.
+        expected = [(str(f["Master_asset_id"]), str(f["Station"]), float(f["Ontwerp_A"]))
+                    for f in snapshot().getFeatures()]
+        station_layer = WorkflowRunner._project_layer_by_source(f"{root / 'import.gpkg'}|layername=stations")
+        project.removeMapLayers([points.id(), station_layer.id()])
+        assert WorkflowRunner.refresh_work_scope(state)
+        assert project.layoutManager().layoutByName("Scope") == scope
+        assert [(str(f["Master_asset_id"]), str(f["Station"]), float(f["Ontwerp_A"]))
+                for f in snapshot().getFeatures()] == expected
+        assert sum(bool(layer.customProperty("LSNetontwerp/scope_snapshot", False))
+                   for layer in project.mapLayers().values()) == 2
         project.clear()
-    print("SCOPE_WORKFLOW_TEST_OK (early scope, repeated station linking, persistent template, artifact validation)", flush=True)
+    print("SCOPE_WORKFLOW_TEST_OK (early scope, repeated station linking, persisted inputs outside layer tree, artifact validation)", flush=True)
     os._exit(0)
 
 

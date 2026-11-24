@@ -17,7 +17,10 @@ def main():
         QFontDatabase.addApplicationFont(str(Path("C:/Windows/Fonts") / font))
     from ls_netontwerp_wizard.workflow import WorkflowRunner
     project = QgsProject.instance()
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+    # QGIS 3 identifies all GeoPackages under the OS temp root as temporary;
+    # exercise the persistent-project path from a normal output directory.
+    with tempfile.TemporaryDirectory(prefix="project-recovery-", dir=Path.cwd(),
+                                     ignore_cleanup_errors=True) as tmp:
         root = Path(tmp)
         project.setFileName(str(root / "work.qgz"))
         if "--input" in sys.argv:
@@ -51,6 +54,7 @@ def main():
         for _round in range(3):
             project_path = runner.recover_project(state)
             assert runner._algorithm("clustering")._project_artifacts_valid(project_path, root / "clustering_overzicht.qpt")
+            assert not runner._algorithm("clustering")._missing_map_artifacts(root)
             assert state["status"] == "gereed" and "Poging 1: code 0" in (root / "qgis_project_creation.log").read_text(encoding="utf-8")
         assert project.read(str(project_path))
         layout = project.layoutManager().layoutByName("Clustering overzicht")
@@ -90,7 +94,7 @@ def main():
             image = QgsLayoutExporter(layout).renderRegionToImage(QRectF(320, 15, 96, 155), QSize(1056, 1705))
             assert not image.isNull() and image.save(sys.argv[sys.argv.index("--preview") + 1])
         project.clear()
-    print("PROJECT_RECOVERY_TEST_OK (3 native worker runs, no recalculation, valid QGZ/QPT, live station values and colors)", flush=True)
+    print("PROJECT_RECOVERY_TEST_OK (3 native worker runs, no recalculation, valid QGZ/QPT/PNG/PDF, live station values and colors)", flush=True)
     app.exitQgis()
 
 

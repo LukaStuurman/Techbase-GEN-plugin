@@ -52,6 +52,7 @@ CABLES_PATH = ROOT / "kabels_civiele sleuf.shp"
 CONNECTION_CABLES_PATH: Path | None = None
 FLAT_CABINETS_PATH: Path | None = None
 STATIONS_PATH = ROOT / "stations.shp"
+STATION_CAPACITY_FIELD: str | None = None
 STATION_ENCLOSURES_PATH: Path | None = None
 DISTRIBUTION_CABINETS_PATH: Path | None = None
 PLANGEBIED_PATH: Path | None = None
@@ -183,11 +184,19 @@ def parse_design_kva(status: str) -> float:
 
 
 def station_capacity_kva(station_row, override=None) -> float:
-    """Use explicit KVA/Max_A from an existing design before parsing Status."""
+    """Respect the chosen input field, retaining fallback for existing designs."""
     if override is not None:
         capacity = float(str(override).strip().replace(",", "."))
         if not np.isfinite(capacity) or capacity <= 0:
             raise ValueError("Ongeldige handmatige stationcapaciteit")
+        return capacity
+    if STATION_CAPACITY_FIELD:
+        # Processing writes the explicitly selected capacity column under its
+        # canonical name. Copied KVA/Max_A metadata must not silently override
+        # that choice, including a deliberately empty or invalid value.
+        capacity = parse_design_kva(station_row.get(STATION_CAPACITY_FIELD))
+        if not np.isfinite(capacity):
+            raise ValueError("Ongeldige gekozen stationcapaciteit")
         return capacity
     for field, factor in (("KVA", 1.0), ("Max_A", 0.23 * 3.0)):
         try:
@@ -5085,11 +5094,13 @@ def make_qgis_project(gpkg: Path) -> Path | None:
             from .layout_style_utils import (
                 configure_layout_style,
                 ensure_connections_legend,
+                map_grid_enum,
             )
         except ImportError:
             from layout_style_utils import (
                 configure_layout_style,
                 ensure_connections_legend,
+                map_grid_enum,
             )
 
         if QgsApplication.instance() is not None:
@@ -5665,14 +5676,14 @@ def make_qgis_project(gpkg: Path) -> Path | None:
         coordinate_grid.setEnabled(True)
         coordinate_grid.setIntervalX(interval)
         coordinate_grid.setIntervalY(interval)
-        coordinate_grid.setStyle(Qgis.MapGridStyle.LineCrosses)
+        coordinate_grid.setStyle(map_grid_enum("MapGridStyle", "LineCrosses", "Cross"))
         coordinate_grid.setCrossLength(1.4)
         coordinate_grid.setLineSymbol(
             QgsLineSymbol.createSimple(
                 {"color": "75,75,75,255", "width": "0.28"}
             )
         )
-        coordinate_grid.setFrameStyle(Qgis.MapGridFrameStyle.Zebra)
+        coordinate_grid.setFrameStyle(map_grid_enum("MapGridFrameStyle", "Zebra"))
         coordinate_grid.setFrameWidth(4.0)
         coordinate_grid.setFramePenSize(0.25)
         coordinate_grid.setFramePenColor(QColor(75, 75, 75))
@@ -5686,29 +5697,29 @@ def make_qgis_project(gpkg: Path) -> Path | None:
         coordinate_grid.setAnnotationFont(coordinate_font)
         coordinate_grid.setAnnotationFontColor(QColor(75, 75, 75))
         for side in (
-            Qgis.MapGridBorderSide.Left,
-            Qgis.MapGridBorderSide.Right,
-            Qgis.MapGridBorderSide.Bottom,
-            Qgis.MapGridBorderSide.Top,
+            map_grid_enum("MapGridBorderSide", "Left"),
+            map_grid_enum("MapGridBorderSide", "Right"),
+            map_grid_enum("MapGridBorderSide", "Bottom"),
+            map_grid_enum("MapGridBorderSide", "Top"),
         ):
             coordinate_grid.setAnnotationPosition(
-                Qgis.MapGridAnnotationPosition.OutsideMapFrame, side
+                map_grid_enum("MapGridAnnotationPosition", "OutsideMapFrame"), side
             )
         coordinate_grid.setAnnotationDirection(
-            Qgis.MapGridAnnotationDirection.Vertical,
-            Qgis.MapGridBorderSide.Left,
+            map_grid_enum("MapGridAnnotationDirection", "Vertical"),
+            map_grid_enum("MapGridBorderSide", "Left"),
         )
         coordinate_grid.setAnnotationDirection(
-            Qgis.MapGridAnnotationDirection.VerticalDescending,
-            Qgis.MapGridBorderSide.Right,
+            map_grid_enum("MapGridAnnotationDirection", "VerticalDescending"),
+            map_grid_enum("MapGridBorderSide", "Right"),
         )
         coordinate_grid.setAnnotationDirection(
-            Qgis.MapGridAnnotationDirection.Horizontal,
-            Qgis.MapGridBorderSide.Bottom,
+            map_grid_enum("MapGridAnnotationDirection", "Horizontal"),
+            map_grid_enum("MapGridBorderSide", "Bottom"),
         )
         coordinate_grid.setAnnotationDirection(
-            Qgis.MapGridAnnotationDirection.Horizontal,
-            Qgis.MapGridBorderSide.Top,
+            map_grid_enum("MapGridAnnotationDirection", "Horizontal"),
+            map_grid_enum("MapGridBorderSide", "Top"),
         )
         map_item.grids().addGrid(coordinate_grid)
 

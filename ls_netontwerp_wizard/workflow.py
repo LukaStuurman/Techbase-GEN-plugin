@@ -755,12 +755,16 @@ class WorkflowRunner:
         if target_layer is not None and (points is None or points.id() != target_layer.id()):
             return False
         if points is None or not points.isValid():
-            raise QgsProcessingException("De ontwerpstroomlaag voor Scope ontbreekt in het werkproject.")
+            points = QgsVectorLayer(points_uri, "LS-aansluitingen ontwerpstroom", "ogr")
+        if not points.isValid():
+            raise QgsProcessingException("De ontwerpstroomlaag voor Scope kan niet worden geopend.")
         values = state["values"]
         stations_uri = WorkflowRunner._layer(state["import_gpkg"], values["layer_stations"])
         stations = WorkflowRunner._project_layer_by_source(stations_uri)
         if stations is None or not stations.isValid():
-            raise QgsProcessingException("De bestaande stationslaag voor Scope ontbreekt.")
+            stations = QgsVectorLayer(stations_uri, "Bestaande stations", "ogr")
+        if not stations.isValid():
+            raise QgsProcessingException("De bestaande stationslaag voor Scope kan niet worden geopend.")
         loaded = {"aansluitingen_geclusterd": points, "stations_ontwerp": stations}
         if state.get("plan_gpkg"):
             plan_uri = WorkflowRunner._layer(state["plan_gpkg"], "plangebied")
@@ -1095,8 +1099,18 @@ class WorkflowRunner:
         if not state:
             raise QgsProcessingException("Er is geen voorbereide ontwerpstroomfase")
         from .batch_editing import station_rules
-        state["station_rules"] = station_rules() or state.get("station_rules", {})
-        QgsProject.instance().writeEntry("LSNetontwerp", "station_rules", json.dumps(state["station_rules"], ensure_ascii=False))
+        project = QgsProject.instance()
+        current_rules = station_rules()
+        _stored_rules, has_project_rules = project.readEntry("LSNetontwerp", "station_rules", "")
+        state_file, _ = project.readEntry("LSNetontwerp", "state_file", "")
+        # Clearing the last rule with undo is an authoritative empty result.
+        # Only a headless resume without project metadata needs the supplied
+        # state's fallback; the dialog may still hold rules from before undo.
+        if current_rules or has_project_rules or (state_file and Path(state_file).is_file()):
+            state["station_rules"] = current_rules
+        else:
+            state.setdefault("station_rules", {})
+        project.writeEntry("LSNetontwerp", "station_rules", json.dumps(state["station_rules"], ensure_ascii=False))
         self.v = dict(state["values"])
         cpu_threads = self._configure_cpu_threads()
         result_dir = Path(state["result_dir"])
@@ -1262,10 +1276,11 @@ class WorkflowRunner:
             manifest.write_text(json.dumps(scope_context, ensure_ascii=False, indent=2), encoding="utf-8")
         self.progress(10, "Berekende clustering openen voor projectherstel")
         feedback = StageFeedback(self.progress, 10, 95, "QGIS-project herstellen")
-        repair_maps = bool(state.get("points_gpkg"))
         project_path, _layout_path = algorithm._create_qgis_project_with_retries(
-            project_runner, output_dir, gpkg, feedback, repair_maps)
-        missing = algorithm._missing_map_artifacts(output_dir) if repair_maps else []
+            project_runner, output_dir, gpkg, feedback, True)
+        # Maps are exported from the completed design, even when the original
+        # preparation/source metadata is no longer present in an older state.
+        missing = algorithm._missing_map_artifacts(output_dir)
         state["status"] = "presentatie_onvolledig" if missing else "gereed"
         warning_path = output_dir / "clustering_waarschuwingen.json"
         warnings = json.loads(warning_path.read_text(encoding="utf-8")) if warning_path.exists() else []

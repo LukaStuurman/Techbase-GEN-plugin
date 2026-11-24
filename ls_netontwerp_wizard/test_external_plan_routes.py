@@ -179,6 +179,7 @@ def main():
         final_project=root/'captured.qgz';final_project.write_text('test')
         class CaptureRunner(WorkflowRunner):
             def _validate_layer(self,uri,label):return uri
+            def refresh_work_scope(self,*args,**kwargs):return False
             def _run_algorithm(self,key,parameters,*args):
                 captured.update(parameters)
                 return {'QGIS_PROJECT':str(final_project)}

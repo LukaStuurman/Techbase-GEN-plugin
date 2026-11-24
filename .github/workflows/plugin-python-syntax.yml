@@ -40,13 +40,24 @@ jobs:
       - name: Native QGIS-venster- en Scope-test
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-qgis python3-pyqt5
+          sudo apt-get install -y --no-install-recommends python3-qgis python3-pyqt5 python3-geopandas python3-networkx
           echo 'Native QGIS smoke test'
           timeout 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 ls_netontwerp_wizard/test_qgis_responsive_scope.py
           timeout 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 ls_netontwerp_wizard/test_scope_workflow.py
           echo 'Native QGIS wizard page regression'
           timeout 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 ls_netontwerp_wizard/test_uniform_ui.py
           timeout 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 ls_netontwerp_wizard/test_framework_rate_ui.py
+      - name: Clusteringregressies en projectherstel in QGIS
+        env:
+          QT_QPA_PLATFORM: offscreen
+          MPLBACKEND: Agg
+          PROJ_DATA: /usr/share/proj
+          LS_NETONTWERP_THREADS: "2"
+        run: |
+          timeout 180s /usr/bin/python3 ls_netontwerp_wizard/test_station_capacity_selection.py
+          timeout 90s /usr/bin/python3 ls_netontwerp_wizard/test_workflow_regressions.py
+          timeout 180s /usr/bin/python3 ls_netontwerp_wizard/test_project_recovery.py
+          timeout 240s /usr/bin/python3 ls_netontwerp_wizard/test_clustering_recovery.py
       - name: Originele stations, kabelgroepen en aftakkingen controleren
         run: python ls_netontwerp_wizard/test_existing_station_retention.py
       - name: Geometrische trace van -00 hoofdroute en -01/-02/-03 aftakkingen
@@ -62,6 +73,7 @@ jobs:
           python ls_netontwerp_wizard/test_locked_original_autocluster.py
           python ls_netontwerp_wizard/test_existing_cabinet_feeders.py
           python ls_netontwerp_wizard/test_existing_multiple_memberships.py
+          python ls_netontwerp_wizard/test_retention_source_metadata.py
           python ls_netontwerp_wizard/test_service_cable_exclusion.py
           python ls_netontwerp_wizard/test_review_retention.py
           python ls_netontwerp_wizard/generate_existing_station_control.py --output-dir controle_verdeelkasten

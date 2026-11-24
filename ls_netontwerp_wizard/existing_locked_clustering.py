@@ -89,22 +89,35 @@ def prepare_retention(points, stations, original_cables, max_route_m, *,
         flat=equipment_terminals.get(i,{}).get('flatkast')
         if flat:indivisible[c.source_id or c.id]=c.station+'|flat|'+flat
     from .existing_group_trace import _value
-    source_geometries=list(original_cables.geometry)
+    # Use the same eligible source records as trace_group_cables. An
+    # unrelated uncoded/ambiguous cable may cross a proven feeder, but must
+    # neither invalidate it nor become evidence of that feeder's asset ID.
+    cable_group_field=required_column(original_cables,GROUP_FIELDS,"Kabel Subgroep van kabel")
+    source_rows=[]
+    for _,row in original_cables.iterrows():
+        try:
+            code=group_code(row[cable_group_field])
+        except ValueError:
+            continue
+        geometry=row.geometry
+        if geometry is None or geometry.is_empty:
+            continue
+        source_rows.append((row,code))
+    source_geometries=[row.geometry for row,_code in source_rows]
     source_tree=STRtree(source_geometries)
     source_buffers=[g.buffer(.002) for g in source_geometries]
-    source_rows=list(original_cables.iterrows())
     edge_source_assets={}
     edge_protect_ov={}
     for edge in traced['cables']:
         geometry=traced['edge_geometries'][edge.id]
         identities=set()
         for j in source_tree.query(geometry):
-            j=int(j);row=source_rows[j][1]
+            j=int(j);row,code=source_rows[j]
             from .existing_group_trace import source_cable_ov_only
             service=str(row.get('_Aansluitkabel',False)).strip().casefold() in ('true','1')
             if service!=(edge.calculation_factor==0.):continue
             if source_cable_ov_only(row)!=edge.ov_route:continue
-            if edge.group not in group_codes(_value(row,GROUP_FIELDS)):continue
+            if edge.group!=code:continue
             if not source_buffers[j].covers(geometry):continue
             ident=_value(row,('master_asset_id','Master Asset ID','id'))
             if ident:identities.add(ident)
