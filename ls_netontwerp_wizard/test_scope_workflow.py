@@ -1,6 +1,7 @@
 """Native regression for early Scope, station linking and incomplete outputs."""
 import os
 import json
+import re
 import sys
 import tempfile
 import zipfile
@@ -90,11 +91,44 @@ def main():
         assert '<th>kVA</th>' in scope.itemById("scope_stationsoverzicht").text()
         assert '<td>S1</td><td>630</td>' in scope.itemById("scope_stationsoverzicht").text()
         assert '<td>S2</td><td>Onbekend</td>' in scope.itemById("scope_stationsoverzicht").text()
+
+        from ls_netontwerp_wizard.algorithms.laagspanning_clustering_lib.scope_layout import (
+            _pastel, _scope_table_colors, ensure_scope_station_table, SCOPE_TABLE_HEADER)
+        def rendered_rows(layout):
+            table = layout.itemById("scope_stationsoverzicht")
+            rendered = QgsExpression.replaceExpressionText(table.text(), layout.createExpressionContext())
+            assert "[%" not in rendered, rendered
+            assert SCOPE_TABLE_HEADER in rendered
+            rows = {}
+            for color, data in re.findall(r'<tr style="background-color:(#[0-9a-f]{6})">(.*?)</tr>', rendered):
+                cells = re.findall(r'<td>(.*?)</td>', data)
+                if cells:
+                    assert len(cells) == 7, cells
+                    rows[cells[1]] = (color, cells)
+            return rows
+
+        def fmt(number):
+            return QgsExpression(f"format_number({number!r}, 1)").evaluate()
+
+        before_rows = rendered_rows(scope)
+        assert before_rows["S1"][1] == ["1", "S1", "630", "0", fmt(0), fmt(630/.69), fmt(0)], before_rows
+        assert before_rows["S2"][1] == ["2", "S2", "Onbekend", "0", fmt(0), "—", "—"], before_rows
+        assert before_rows["Geen station gekoppeld"][1][2:] == ["—", "2", fmt(14.5), "—", "—"], before_rows
+        for name, color in _scope_table_colors(snapshot(), station_snapshot()).items():
+            assert before_rows[name][0] == _pastel(color), before_rows
+        # Migrate an existing generated table, without replacing snapshot layers.
+        old_table = scope.itemById("scope_stationsoverzicht")
+        old_table.setText('<table><tr><th>Station</th><th>kVA</th><th>Aantal</th><th>Ontwerp A</th></tr></table>')
+        scope.removeCustomProperty("LSNetontwerp/scope_table_version")
+        assert ensure_scope_station_table(scope, snapshot(), station_snapshot())
+        assert rendered_rows(scope) == before_rows
+        assert not ensure_scope_station_table(scope, snapshot(), station_snapshot())
         # Explicit overrides follow the current project rules, never stale source KVA.
         state["station_rules"] = {"S1": {"capacity_override": True, "kva": 400}}
         project.writeEntry("LSNetontwerp", "station_rules", json.dumps(state["station_rules"]))
         assert WorkflowRunner.refresh_work_scope(state)
         assert labels(station_snapshot())["S1"] == "S1\n400 kVA"
+        assert rendered_rows(scope)["S1"][1][5] == fmt(400/.69)
         state["station_rules"] = {}
         project.writeEntry("LSNetontwerp", "station_rules", "{}")
         assert WorkflowRunner.refresh_work_scope(state)
@@ -114,6 +148,9 @@ def main():
         assert "S1" in [f["Station"] for f in snapshot().getFeatures()]
         assert "S1" in scope.itemById("scope_stationsoverzicht").text()
         assert labels(station_snapshot())["S1"] == "S1\n630 kVA"
+        row = rendered_rows(scope)["S1"]
+        assert row[1][3:] == ["1", fmt(8.7), fmt(630/.69), fmt(8.7/(630/.69)*100)], row
+        assert row[0] == _pastel(_scope_table_colors(snapshot(), station_snapshot())["S1"])
         # A later coupling must replace the earlier assignment, not add a second layout.
         points.selectByIds([fid])
         assert assign_station(points, "S2") == 1
@@ -166,6 +203,7 @@ def main():
                                if layer.customProperty("LSNetontwerp/scope_role", "") == "stations")
         assert labels(frozen_stations)["S1"] == "S1\n630 kVA"
         assert '<td>S1</td><td>630</td>' in frozen.itemById("scope_stationsoverzicht").text()
+        assert rendered_rows(frozen)["S1"][1][3:] == ["2", fmt(1242.), fmt(630/.69), fmt(1242./(630/.69)*100)]
         editable = add_scope_layout(project, None, loaded, root / "editable", {},
                                     context={"current_field": "Kabelstroom"}, work_scope=True)
         editable_points = next(layer for layer in editable.itemById("scopekaart").layers()
