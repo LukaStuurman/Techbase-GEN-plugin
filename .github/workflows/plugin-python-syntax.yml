@@ -56,6 +56,7 @@ jobs:
         timeout-minutes: 8
         run: |
           echo 'Native QGIS smoke test'
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_plan_area_drawing.py
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_qgis_responsive_scope.py
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_scope_workflow.py
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_scope_source_edits.py

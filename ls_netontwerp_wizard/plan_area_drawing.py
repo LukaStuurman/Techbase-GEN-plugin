@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from datetime import datetime
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from qgis.PyQt.QtCore import Qt, pyqtSignal
@@ -10,9 +11,82 @@ from qgis.PyQt.QtWidgets import QPushButton
 from qgis.core import (
     QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform,
     QgsFeature, QgsFillSymbol, QgsGeometry, QgsPointXY, QgsProject,
-    QgsVectorFileWriter, QgsVectorLayer, QgsWkbTypes,
+    QgsRasterLayer, QgsRectangle, QgsVectorFileWriter, QgsVectorLayer, QgsWkbTypes,
 )
 from qgis.gui import QgsMapTool, QgsRubberBand
+
+
+def ensure_plan_drawing_background(iface):
+    """Show one OSM background without changing the map's drawing coordinates."""
+    canvas = iface.mapCanvas()
+    project = QgsProject.instance()
+    root = project.layerTreeRoot()
+    crs = canvas.mapSettings().destinationCrs()
+    extent = QgsRectangle(canvas.extent())
+    if extent.isEmpty() or not extent.isFinite():
+        extent = QgsCoordinateTransform(
+            QgsCoordinateReferenceSystem("EPSG:4326"), crs, project,
+        ).transformBoundingBox(QgsRectangle(3.2, 50.7, 7.3, 53.7))
+
+    bridge_getter = getattr(iface, "layerTreeCanvasBridge", None)
+    bridge = bridge_getter() if callable(bridge_getter) else None
+    auto_setup = bridge.autoSetupOnFirstLayer() if bridge is not None else False
+    if bridge is not None:
+        # Otherwise a first XYZ layer can switch the canvas to EPSG:3857 and
+        # zoom to the world, making the captured drawing CRS incorrect.
+        bridge.setAutoSetupOnFirstLayer(False)
+    try:
+        osm = None
+        for layer in project.mapLayers().values():
+            if not isinstance(layer, QgsRasterLayer) or not layer.isValid() or layer.providerType() != "wms":
+                continue
+            source = parse_qs(layer.source())
+            try:
+                hostname = urlsplit(source.get("url", [""])[0]).hostname or ""
+            except ValueError:
+                hostname = ""
+            is_osm_xyz = source.get("type") == ["xyz"] and (
+                hostname == "tile.openstreetmap.org" or hostname.endswith(".tile.openstreetmap.org")
+            )
+            if layer.customProperty("LSNetontwerp/osm_layer", False) or is_osm_xyz:
+                osm = layer
+                break
+        if osm is None:
+            osm = QgsRasterLayer(
+                "type=xyz&url=https://tile.openstreetmap.org/{z}/{x}/{y}.png&zmin=0&zmax=19",
+                "OpenStreetMap", "wms",
+            )
+            if not osm.isValid():
+                raise ValueError("De OpenStreetMap-achtergrond kon niet worden geladen.")
+            project.addMapLayer(osm, False)
+
+        osm.setCustomProperty("LSNetontwerp/osm_layer", True)
+        osm.setScaleBasedVisibility(False)
+        custom_order = list(root.layerOrder()) if root.hasCustomLayerOrder() else None
+        node = root.findLayer(osm.id())
+        if node is None:
+            node = root.addLayer(osm)
+        elif node.parent() != root or root.children()[-1] != node:
+            # Move only OSM out of a possibly hidden group; do not enable its
+            # siblings or change the relative order of the other layers.
+            clone = node.clone()
+            root.addChildNode(clone)
+            node.parent().removeChildNode(node)
+            node = clone
+        node.setItemVisibilityChecked(True)
+        if custom_order is not None:
+            root.setCustomLayerOrder([layer for layer in custom_order if layer.id() != osm.id()] + [osm])
+        project.setDirty(True)
+        if bridge is not None:
+            # Flush the deferred first-layer update while auto setup is off.
+            bridge.setCanvasLayers()
+    finally:
+        canvas.setDestinationCrs(crs)
+        canvas.setExtent(extent)
+        if bridge is not None:
+            bridge.setAutoSetupOnFirstLayer(auto_setup)
+    canvas.refresh()
+    return osm
 
 
 class PlanAreaMapTool(QgsMapTool):
