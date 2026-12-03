@@ -2904,7 +2904,7 @@ class LSNetontwerpDialog(QDialog):
         row.addWidget(button)
         if kind == "plan":
             self.draw_plan_button = QPushButton("Tekenen…")
-            self.draw_plan_button.setToolTip("Teken een nieuw plangebied op de QGIS-kaart en maak de laag automatisch aan.")
+            self.draw_plan_button.setToolTip("Laad OpenStreetMap als achtergrond en teken een nieuw plangebied op de QGIS-kaart.")
             self.draw_plan_button.setEnabled(self.iface is not None)
             self.draw_plan_button.clicked.connect(self.draw_plan_area)
             row.addWidget(self.draw_plan_button)
@@ -2919,7 +2919,11 @@ class LSNetontwerpDialog(QDialog):
         if not self.iface.mapCanvas().mapSettings().destinationCrs().isValid():
             QMessageBox.warning(self, "Plangebied tekenen", "Stel eerst een geldig coördinatenstelsel voor de kaart in.")
             return
-        from .plan_area_drawing import PlanAreaDrawingSession
+        from .plan_area_drawing import PlanAreaDrawingSession, ensure_plan_drawing_background
+        try:
+            ensure_plan_drawing_background(self.iface)
+        except Exception as exc:
+            self.iface.messageBar().pushWarning("OpenStreetMap", str(exc))
         self._plan_draw_session = PlanAreaDrawingSession(self)
         self._plan_draw_session.start()
 
