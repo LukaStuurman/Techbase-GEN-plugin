@@ -1,13 +1,13 @@
-# LS Netontwerp Wizard 1.33.10
+# LS Netontwerp Wizard 1.33.11
 
-Deze versie maakt sleuven en de Scope-layout vóór clustering bewerkbaar.
-Eigen opmaak en stationskleuren blijven behouden in het resultaatproject.
-Buitenstations zijn omkeerbaar te verbergen en een apart buurtgebied kan naast
-de scopegrens worden getoond. De eerdere correcties voor stationscapaciteit,
-kabelidentiteiten en projectherstel blijven behouden.
+Deze versie verwijdert de zelfstandige DXF-schemastationskoppeling en de
+onbetrouwbare OCR-controle direct na het intypen van een Lovion-stationsnummer.
+De codecontrole verbetert daarnaast gegevensbehoud bij opslagfouten,
+projectwissels, CSV-import en sleufbewerkingen. De Scope en nieuwe sleuven
+kunnen vóór clustering worden voorbereid; hieronder staat de werkwijze.
 
 Zie [de releasebeschrijving](RELEASE_NOTES.md) voor de wijzigingen en validatie.
-Installeer `ls_netontwerp_wizard-1.33.10.zip` via **Plugins beheren en installeren →
+Installeer `ls_netontwerp_wizard-1.33.11.zip` via **Plugins beheren en installeren →
 Installeren vanuit ZIP** en herstart QGIS.
 
 ## Scope-layout en sleuven voorbereiden
@@ -195,8 +195,11 @@ op een ander project toegepast. Rapporten, CSV's en logbestanden blijven bewaard
 
 De extractor draait met de ingebouwde Windows PowerShell; een losse workbench is niet nodig.
 De bestaande Windows/Citrix/OCR-schermvoorwaarden van LAE v1.4.0 blijven gelden.
-De bron is ongewijzigd overgenomen uit commit `21dab024b1b54194220c22211e5700ae8588ca5b`;
-zie `assets/lovion/UPSTREAM.md`. `test_lovion_integration.py` controleert selectie, vervolgrondes,
+De ingebouwde bron is gebaseerd op commit `21dab024b1b54194220c22211e5700ae8588ca5b`.
+Vanaf 1.33.11 vervangt een korte invoerpauze de OCR-controle op het zojuist
+ingetypte stationsnummer. De macro gaat daarna door naar de query; de overige
+resultaat- en exportcontroles blijven actief. De lokale wijziging en bronhash
+staan in `assets/lovion/UPSTREAM.md`. `test_lovion_integration.py` controleert selectie, vervolgrondes,
 meerdere trafo's, fouten, stoppen, kleuren, herstel en QGZ/GeoPackage-opslag via een gecontroleerde
 testbron zonder echte muis-, toetsenbord-, klembord- of OCR-acties.
 

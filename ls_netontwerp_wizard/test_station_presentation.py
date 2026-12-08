@@ -29,7 +29,10 @@ def main():
         child for child in dialog.main_page.findChildren(QPushButton) if child.text() == "1.1. Ontwerpstroom maken"
     ).parentWidget()
     actions = card1.findChildren(QPushButton)
-    assert [button.text() for button in actions] == ["1.1. Ontwerpstroom maken", "1.2. Stationskoppeling", "1.3. Nieuwbouw", "1.4. Voedend station uit LS-schema"]
+    assert [button.text() for button in actions] == ["1.1. Ontwerpstroom maken", "1.2. Stationskoppeling", "1.3. Nieuwbouw"]
+    assert not hasattr(dialog, "schema_link_page")
+    assert not hasattr(dialog, "schema_link_button")
+    assert not hasattr(dialog, "show_schema_link_page")
     dialog.station_names_button.setEnabled(True)
     dialog.new_buildings_button.setEnabled(True)
     actions[1].click()

@@ -75,10 +75,23 @@ def _commit(layer):
     save_project()
 
 
+def validate_station_field(layer):
+    """Station identifiers need text storage to retain their leading zeroes."""
+    index = layer.fields().lookupField("Station")
+    if index >= 0 and layer.fields()[index].type() != QVariant.String:
+        raise ValueError(
+            "Kolom Station moet tekst zijn; stationsnummers met voorloopnullen "
+            "mogen niet naar een getal worden omgezet."
+        )
+
+
 def assign_station(layer, station):
     station = str(station or "").strip()
     if not station:
         raise ValueError("Vul een stationsnummer in.")
+    if layer is None or not layer.isValid():
+        raise ValueError("Kies een geldige aansluitingenlaag.")
+    validate_station_field(layer)
     ids = layer.selectedFeatureIds()
     if not ids:
         raise ValueError("Selecteer eerst aansluitingen op de kaart.")
@@ -124,6 +137,10 @@ def _address_key(feature, source=False):
 def add_selected_objects(source, target, housing, household_page,
                          fallback_type=None, manual_currents=None, station="", skip_existing=False):
     """Build first, then add atomically. Keep apartments distinct by BAG ID."""
+    if source is None or not source.isValid():
+        raise ValueError("Kies een geldige BAG-verblijfsobjectenlaag.")
+    if target is None or not target.isValid():
+        raise ValueError("Kies een geldige aansluitingenlaag.")
     selected = list(source.selectedFeatures())
     if not selected:
         raise ValueError("Selecteer eerst verblijfsobjecten in de BAG-laag.")
@@ -131,8 +148,23 @@ def add_selected_objects(source, target, housing, household_page,
         raise ValueError("Kies een BAG-verblijfsobjectenlaag met punten.")
     if source.fields().lookupField("identificatie") < 0:
         raise ValueError("De bronlaag mist BAG-identificatie.")
+    if QgsWkbTypes.geometryType(target.wkbType()) != QgsWkbTypes.PointGeometry:
+        raise ValueError("Kies een aansluitingenlaag met punten.")
+    for layer, label in ((source, "BAG-verblijfsobjectenlaag"), (target, "aansluitingenlaag"),
+                         (housing, "pandenlaag")):
+        if layer is not None and (not layer.isValid() or not layer.crs().isValid()):
+            raise ValueError(
+                f"De {label} heeft geen geldig coördinatenstelsel. "
+                "Stel het juiste bronstelsel in voordat u verblijfsobjecten toevoegt."
+            )
+    validate_station_field(target)
     if target.isEditable():
         raise ValueError("Sla bestaande bewerkingen in de aansluitingenlaag eerst op.")
+    if skip_existing and target.subsetString():
+        raise ValueError(
+            "Verwijder het filter van de aansluitingenlaag voordat u al aanwezige "
+            "BAG-objecten controleert; verborgen aansluitingen moeten ook meetellen."
+        )
     if manual_currents is not None:
         if len(manual_currents) != 4 or any(not math.isfinite(float(v)) or float(v) < 0 for v in manual_currents):
             raise ValueError("Vul vier geldige, niet-negatieve stroomwaarden in.")

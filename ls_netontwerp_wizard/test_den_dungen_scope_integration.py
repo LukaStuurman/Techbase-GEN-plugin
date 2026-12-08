@@ -149,49 +149,14 @@ def assert_real_design_data(state, report):
 
 
 def link_stations(work, state, report):
-    from collections import Counter
-    from qgis.core import QgsProject, QgsVectorLayer, QgsVariantUtils
+    from qgis.core import QgsVectorLayer
     from ls_netontwerp_wizard.workflow import WorkflowRunner
-    from ls_netontwerp_wizard.schema_linking import build_mapping, compare_connections, attach_connection_cables, read_tables
-    from ls_netontwerp_wizard.schema_link_io import (connection_records, station_records,
-        connection_cable_records, apply_proposal)
-    xml, excel = input_files(work)
     points_uri = f"{state['points_gpkg']}|layername={state['points_layer']}"
     points = WorkflowRunner._project_layer_by_source(points_uri)
     assert points is not None and points.isValid()
     stations = QgsVectorLayer(f"{state['import_gpkg']}|layername={state['values']['layer_stations']}", "stations", "ogr")
-    cables = QgsVectorLayer(f"{state['import_gpkg']}|layername={state['values']['layer_connection_cables']}", "cables", "ogr")
-    try:
-        read_tables(str(excel))
-    except ValueError as exc:
-        if "ontbreekt" not in str(exc):
-            raise
-        report["automatic_station_linking"] = {"status": "unavailable_input", "reason": str(exc)}
-        manual_station_linking(work, state, report, points, stations)
-        return
-    records, digest = connection_records(points, "master_asset_id", "Kabel Subgroep")
-    records = attach_connection_cables(records, connection_cable_records(cables))
-    log("Stations herleiden via de echte XML/Excel-objectrelaties")
-    mapping = build_mapping(str(xml), str(excel))
-    proposal = compare_connections(mapping, records, station_records(stations))
-    proposal["layer_hash"] = digest
-    applied = apply_proposal(points, proposal, "master_asset_id", reference_only=False, replace=True)
-    assert applied > 0
-    assert WorkflowRunner.refresh_work_scope(state, points)
-    scope = QgsProject.instance().layoutManager().layoutByName("Scope")
-    snapshot = next(layer for layer in scope.itemById("scopekaart").layers()
-                    if layer.customProperty("LSNetontwerp/scope_role", "") == "connections")
-    def normalized(value):
-        return "" if QgsVariantUtils.isNull(value) else str(value)
-    expected = Counter(normalized(feature["Station"]) for feature in points.getFeatures())
-    actual = Counter(normalized(feature["Station"]) for feature in snapshot.getFeatures())
-    assert actual == expected, (actual, expected)
-    assert sum(count for name, count in actual.items() if name) == applied
-    report["station_linking"] = {"applied": applied, "summary": proposal["summary"],
-                                 "source_and_scope_counts_identical": True,
-                                 "reference_csv": False, "dxf": False}
-    log(json.dumps(report["station_linking"], ensure_ascii=False))
-    export_scope(work, state, report, "after_station_linking")
+    assert stations.isValid()
+    manual_station_linking(work, state, report, points, stations)
 
 
 def manual_station_linking(work, state, report, points, stations):

@@ -42,6 +42,8 @@ jobs:
         run: python ls_netontwerp_wizard/test_gas_repair.py
       - name: Controleer contrasterende Scope-kleuren
         run: python ls_netontwerp_wizard/test_scope_contrast_colors.py
+      - name: Controleer Lovion-stationsinvoer zonder OCR-blokkade
+        run: pwsh -NoLogo -NoProfile -File ls_netontwerp_wizard/test_lovion_station_entry.ps1
       - name: Installeer native QGIS-testafhankelijkheden
         timeout-minutes: 10
         run: |
@@ -61,7 +63,11 @@ jobs:
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_scope_source_edits.py
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_precluster_trenches.py
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_scope_presentation.py
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_scope_failure_paths.py
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_scope_controls_ui.py
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_drawing_lifecycle.py
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_input_integrity.py --native
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_station_presentation.py
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_clustering_options.py
           echo 'Native QGIS wizard page regression'
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_uniform_ui.py
@@ -78,6 +84,7 @@ jobs:
           timeout --kill-after=10s 180s /usr/bin/python3 -u ls_netontwerp_wizard/test_clustering_station_candidates.py
           timeout --kill-after=10s 180s /usr/bin/python3 -u ls_netontwerp_wizard/test_same_xy_circuit_units.py --native
           timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_workflow_regressions.py
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_workflow_persistence_review.py
           timeout --kill-after=10s 180s /usr/bin/python3 -u ls_netontwerp_wizard/test_project_recovery.py
           timeout --kill-after=10s 240s /usr/bin/python3 -u ls_netontwerp_wizard/test_clustering_recovery.py
       - name: Originele stations, kabelgroepen en aftakkingen controleren
@@ -96,6 +103,7 @@ jobs:
           python ls_netontwerp_wizard/test_existing_cabinet_feeders.py
           python ls_netontwerp_wizard/test_existing_multiple_memberships.py
           python ls_netontwerp_wizard/test_retention_source_metadata.py
+          python ls_netontwerp_wizard/test_retention_schema.py
           python ls_netontwerp_wizard/test_same_xy_circuit_units.py
           python ls_netontwerp_wizard/test_service_cable_exclusion.py
           python ls_netontwerp_wizard/test_review_retention.py

@@ -306,6 +306,7 @@ class LSNetontwerpDialog(QDialog):
         self.iface = iface
         self._plan_draw_session = None
         self.finished.connect(self.cancel_plan_drawing)
+        self.finished.connect(self.cancel_repair_drawing)
         self.prepared_state = None
         self.setWindowTitle("LS Netontwerp Wizard")
         self.setWindowIcon(
@@ -571,10 +572,6 @@ class LSNetontwerpDialog(QDialog):
         self.new_buildings_button.setObjectName("secondaryButton")
         self.new_buildings_button.setEnabled(False)
         self.new_buildings_button.clicked.connect(self.show_connection_sources_page)
-        self.schema_link_button = QPushButton("1.4. Voedend station uit LS-schema")
-        self.schema_link_button.setObjectName("secondaryButton")
-        self.schema_link_button.setToolTip("Herleid via kabelgroep, rail en smelt; vergelijk op Master Asset ID en pas gecontroleerd toe")
-        self.schema_link_button.clicked.connect(self.show_schema_link_page)
         self.cluster_button = QPushButton("3. Clustering maken")
         self.cluster_button.setToolTip(
             "Maak de kabelverbonden clustering met de gecontroleerde waarden"
@@ -625,8 +622,7 @@ class LSNetontwerpDialog(QDialog):
         action_grid.addWidget(self.edit_zero_current_button, 2, 0, 1, 4)
         action_grid.addWidget(self.station_names_button, 3, 0, 1, 2)
         action_grid.addWidget(self.new_buildings_button, 3, 2, 1, 2)
-        action_grid.addWidget(self.schema_link_button, 4, 0, 1, 4)
-        action_grid.addWidget(self.scope_button, 5, 0, 1, 4)
+        action_grid.addWidget(self.scope_button, 4, 0, 1, 4)
         root.addWidget(actions)
         self.actions_group = actions
         close_button = QPushButton("Sluiten")
@@ -656,9 +652,6 @@ class LSNetontwerpDialog(QDialog):
         self.page_stack.addWidget(self.connection_sources_page)
         self.station_link_page = ConnectionSourcesPage(self, "stations")
         self.page_stack.addWidget(self.station_link_page)
-        from .schema_link_page import SchemaLinkPage
-        self.schema_link_page = SchemaLinkPage(self)
-        self.page_stack.addWidget(self.schema_link_page)
         from .scope_layout_page import ScopeLayoutPage
         self.scope_page = ScopeLayoutPage(self)
         self.page_stack.addWidget(self.scope_page)
@@ -1186,6 +1179,7 @@ class LSNetontwerpDialog(QDialog):
         self._area_draw_layer = None
         self._area_draw_processing = False
         self._area_selected_ids = []
+        self.finished.connect(self._clear_area_draw_layer)
         return page
 
     def show_areas_page(self):
@@ -1431,34 +1425,50 @@ class LSNetontwerpDialog(QDialog):
         self.showMinimized()
 
     def _on_area_boundary_feature(self, feature_id):
-        if self._area_draw_processing:
+        draw_layer = self._area_draw_layer
+        if self._area_draw_processing or draw_layer is None or sip.isdeleted(draw_layer):
             return
         self._area_draw_processing = True
-        QTimer.singleShot(0, self._process_area_boundary)
+        QTimer.singleShot(0, lambda: self._process_area_boundary(draw_layer))
 
-    def _clear_area_draw_layer(self):
+    def _clear_area_draw_layer(self, *_args):
         draw_layer = self._area_draw_layer
-        if draw_layer is not None:
-            try:
-                draw_layer.featureAdded.disconnect(self._on_area_boundary_feature)
-            except (TypeError, RuntimeError):
-                pass
-            if draw_layer.isEditable():
-                draw_layer.rollBack()
-            if draw_layer.id() in QgsProject.instance().mapLayers():
-                QgsProject.instance().removeMapLayer(draw_layer.id())
-        if self.iface is not None:
-            self.iface.actionPan().trigger()
+        # Clear the session before signals from rollback/layer removal fire.
+        # A project switch may already have destroyed the native layer.
         self._area_draw_layer = None
         self._area_draw_processing = False
         self._area_selected_ids = []
         self.areas_draw_button.setText("Grens van 2 gebieden verleggen")
+        if draw_layer is None or sip.isdeleted(draw_layer):
+            return
+        try:
+            draw_layer.featureAdded.disconnect(self._on_area_boundary_feature)
+        except (TypeError, RuntimeError):
+            pass
+        if draw_layer.isEditable():
+            draw_layer.rollBack()
+        if self.iface is not None:
+            self.iface.actionPan().trigger()
+        if draw_layer.id() in QgsProject.instance().mapLayers():
+            QgsProject.instance().removeMapLayer(draw_layer.id())
 
-    def _process_area_boundary(self):
+    def _process_area_boundary(self, expected_layer=None):
+        if sip.isdeleted(self):
+            return
         draw_layer = self._area_draw_layer
+        # An action queued before cancellation belongs to its original layer,
+        # never to a drawing started before that callback gets processed.
+        if expected_layer is not None and draw_layer is not expected_layer:
+            return
+        if draw_layer is None:
+            return
+        if sip.isdeleted(draw_layer):
+            self._clear_area_draw_layer()
+            self._set_areas_status("Tekenen geannuleerd: de tekenlaag of het project is gesloten.")
+            return
         areas = self._areas_selected_layer()
         connections = self._areas_selected_layer(True)
-        if draw_layer is None or areas is None or connections is None:
+        if areas is None or connections is None:
             self._clear_area_draw_layer()
             return
         try:
@@ -1563,6 +1573,9 @@ class LSNetontwerpDialog(QDialog):
                 raise
             areas.updateExtents()
             areas.triggerRepaint()
+            # Persist the edited areas, without an empty temporary drawing
+            # layer reappearing when this project is opened again.
+            self._clear_area_draw_layer()
             QgsProject.instance().write()
             self._set_areas_status(
                 f"Gereed: de grens tussen {first_cluster} en {second_cluster} is verlegd. "
@@ -1705,10 +1718,11 @@ class LSNetontwerpDialog(QDialog):
         self.showMinimized()
 
     def _on_new_trench_feature(self, feature_id):
-        if self._network_draw_processing:
+        draw_layer = self._network_draw_layer
+        if self._network_draw_processing or draw_layer is None or sip.isdeleted(draw_layer):
             return
         self._network_draw_processing = True
-        QTimer.singleShot(0, lambda: self._process_drawn_trench(int(feature_id)))
+        QTimer.singleShot(0, lambda: self._process_drawn_trench(int(feature_id), draw_layer))
 
     def _clear_network_draw_layer(self, *_args):
         draw_layer = self._network_draw_layer
@@ -1731,8 +1745,12 @@ class LSNetontwerpDialog(QDialog):
         if draw_layer.id() in QgsProject.instance().mapLayers():
             QgsProject.instance().removeMapLayer(draw_layer.id())
 
-    def _process_drawn_trench(self, feature_id):
+    def _process_drawn_trench(self, feature_id, expected_layer=None):
+        if sip.isdeleted(self):
+            return
         draw_layer = self._network_draw_layer
+        if expected_layer is not None and draw_layer is not expected_layer:
+            return
         if draw_layer is None:
             return
         if sip.isdeleted(draw_layer):
@@ -1782,8 +1800,12 @@ class LSNetontwerpDialog(QDialog):
                 if not self._is_precluster_work_project():
                     raise RuntimeError("Het werkproject is gewisseld; de sleuf is niet opgeslagen.")
                 from .workflow import WorkflowRunner
+                geometry = QgsGeometry(valid_features[0].geometry())
+                source_crs = draw_layer.crs()
+                # The shared save writes the project as well as the new line.
+                self._clear_network_draw_layer()
                 layer = WorkflowRunner.save_precluster_trench(
-                    self.prepared_state, valid_features[0].geometry(), draw_layer.crs()
+                    self.prepared_state, geometry, source_crs
                 )
                 self._refresh_network_layer_choices()
                 self._network_progress_update(100, "Nieuwe sleuf opgeslagen voor clustering.")
@@ -3886,11 +3908,6 @@ class LSNetontwerpDialog(QDialog):
         self.page_stack.setCurrentWidget(self.station_link_page)
         self.setWindowTitle("LS Netontwerp Wizard – stationskoppeling")
 
-    def show_schema_link_page(self):
-        self.schema_link_page.refresh()
-        self.page_stack.setCurrentWidget(self.schema_link_page)
-        self.setWindowTitle("LS Netontwerp Wizard – voedend station uit LS-schema")
-
     def show_scope_page(self):
         if self._active_feedback is not None:
             return
@@ -4718,6 +4735,11 @@ class LSNetontwerpDialog(QDialog):
         if folder is not None:
             path = folder / "controleproject.qgz" if project else folder
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def cancel_repair_drawing(self, *_args):
+        drawing = getattr(self, "_repair_drawing", None)
+        if drawing is not None:
+            drawing.cancel()
 
     def _network_repair_action(self, action):
         try:

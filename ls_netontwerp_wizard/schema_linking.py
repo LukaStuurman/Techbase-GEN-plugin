@@ -1,15 +1,12 @@
-"""Explainable station tracing. No reference labels are used to predict a station."""
-from collections import Counter, defaultdict, deque
-import csv
+"""Shared XML/Excel/DXF evidence for the original cable-group retention mode."""
+from collections import defaultdict, deque
 import hashlib
-import json
 import posixpath
 import re
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import zipfile
 
-from .station_name_csv import read_station_csv, normalize_asset_id
 
 TOLERANCE = .002  # metres in the schematic coordinate world, not geographic snapping
 NS = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
@@ -27,36 +24,8 @@ def cable_code(value):
     return re.sub(r'^(SMG\d+)-\d+$', r'\1', value)
 
 
-def cable_codes(value):
-    """Keep every explicitly supplied cable group; do not pick the first."""
-    return list(dict.fromkeys(code for part in re.split(r'[,;\n]+', text(value)) if (code := cable_code(part))))
 
 
-def attach_connection_cables(records, cables):
-    """Prefer only a unique, reciprocal source-object relationship, never distance."""
-    index = defaultdict(list)
-    for cable in cables: index[text(cable.get('id'))].append(cable)
-    object_counts = Counter(text(row.get('object_id')) for row in records)
-    result = []
-    for original in records:
-        row = dict(original); row['original_cable'] = row.get('cable', '')
-        identifiers = [x.strip() for x in re.split(r'[,;]', text(row.get('connection_id'))) if x.strip()]
-        matches = index.get(identifiers[0], []) if len(identifiers) == 1 else []
-        if len(matches) == 1 and text(row.get('object_id')) and object_counts[text(row['object_id'])] == 1:
-            cable = matches[0]
-            reverse_ids = {x.strip() for x in re.split(r'[,;]', text(cable.get('service_connections_id'))) if x.strip()}
-            if (text(row['object_id']) in reverse_ids and text(cable.get('cable_status')).casefold() == 'in bedrijf'
-                    and text(cable.get('change_state')).casefold() == 'active'):
-                specific, registered = cable_codes(cable.get('Kabel Subgroep')), cable_codes(row.get('cable'))
-                if specific and (not registered or set(specific).issubset(set(registered))):
-                    row['cable'] = ', '.join(specific)
-                    row['cable_evidence'] = f"Aansluitkabel {identifiers[0]} via wederzijdse object-ID-relatie"
-                elif specific:
-                    row['cable_conflict'] = True
-                    row['cable'] = ', '.join(dict.fromkeys(registered + specific))
-                    row['cable_evidence'] = f"Aansluitkabel {identifiers[0]} via wederzijdse object-ID-relatie; afwijkende broncodes vereisen overeenstemmende herleiding"
-        result.append(row)
-    return result
 
 
 def station_code(value):
@@ -222,9 +191,9 @@ def build_mapping(xml_path, excel_path, dxf_path='', administrative=False, cance
         from shapely.strtree import STRtree
         from shapely.ops import unary_union
     except ImportError as exc:
-        raise ValueError('Stationsherleiding vereist Shapely 2 in de QGIS-Pythonomgeving.') from exc
+        raise ValueError('Controle van historische schemapaden vereist Shapely 2 in de QGIS-Pythonomgeving.') from exc
     if int(shapely.__version__.split('.')[0]) < 2:
-        raise ValueError('Stationsherleiding vereist Shapely 2; de overige wizardfuncties blijven beschikbaar.')
+        raise ValueError('Controle van historische schemapaden vereist Shapely 2; de overige wizardfuncties blijven beschikbaar.')
     files = {str(Path(p).resolve()): file_digest(p) for p in (xml_path, excel_path, dxf_path, ov_dxf_path) if p}
     tables, xml = read_tables(excel_path), read_schema_xml(xml_path)
     def check():
@@ -425,91 +394,3 @@ def station_lookup(records):
             code = station_code(row.get(column))
             if code.startswith('MS-'): aliases[code].add(name)
     return aliases
-
-
-def compare_connections(mapping, records, station_records, reference_path=''):
-    aliases = station_lookup(station_records)
-    reference = defaultdict(set); ref_counts = Counter(); ref_missing = 0
-    reference_digest = file_digest(reference_path) if reference_path else ''
-    if reference_path:
-        headers, data = read_station_csv(reference_path)
-        from .station_name_csv import find_master_asset_id_column, guess_station_name_column
-        key, name = find_master_asset_id_column(headers), guess_station_name_column(headers)
-        if not key or not name: raise ValueError('Controle-CSV mist Master Asset ID en een stationskolom (bijvoorbeeld SourceFile).')
-        for row in data:
-            values = dict(zip(headers, row)); ident = normalize_asset_id(values[key])
-            if not ident: ref_missing += 1; continue
-            ref_counts[ident] += 1
-            if text(values[name]): reference[ident].add(text(values[name]))
-    counts = Counter(normalize_asset_id(r.get('asset')) for r in records)
-    rows = []
-    for item in records:
-        ident = normalize_asset_id(item.get('asset')); codes = cable_codes(item.get('cable')); code = ', '.join(codes)
-        groups = [mapping['groups'].get(c, {}) for c in codes]
-        sources = sorted({s for group in groups for s in group.get('stations', [])})
-        station = ''; status = 'Niet herleid'; reason = ''
-        if not ident: status, reason = 'ID ontbreekt', 'Master Asset ID ontbreekt.'
-        elif counts[ident] != 1: status, reason = 'Dubbel ID', 'Master Asset ID is niet uniek in de aansluitingenlaag.'
-        elif not code: reason = 'Kabelgroep ontbreekt.'
-        elif any(not group for group in groups): reason = 'Niet alle kabelgroepen staan in de veldexport.'
-        elif any(not group.get('stations') for group in groups): reason = 'Niet alle kabelgroepen hebben een bronstation binnen de geleverde schemaselectie; bekijk de schema-controles.'
-        elif len(sources) > 1: status, reason = 'Meerdere voedingen', 'Meer dan één MS-station bereikbaar.'
-        elif len(sources) == 1:
-            names = aliases.get(sources[0], set())
-            if len(names) == 1: station = next(iter(names)); status = 'Herleid'
-            else: status, reason = 'Stationsnaam onbekend', 'Geen eenduidige SAP/Station-koppeling in de gekozen stationslaag.'
-        expected = sorted(reference.get(ident, set())); comparison = 'Geen referentie'
-        if reference_path:
-            if ref_counts[ident] > 1: comparison = 'Dubbel referentie-ID'
-            elif len(expected) == 1: comparison = 'Gelijk' if station == expected[0] else 'Afwijkend' if station else 'Niet herleid'
-            elif expected: comparison = 'Tegenstrijdige referentie'
-        if comparison == 'Afwijkend': reason = 'Schema en controle-CSV noemen verschillende stations; deze koppeling wordt niet toegepast.'
-        elif comparison == 'Dubbel referentie-ID': reason = 'Master Asset ID staat meermaals in de controle-CSV; deze koppeling wordt niet toegepast.'
-        if not reason: reason = '; '.join(sorted({g['ov_notice'] for g in groups if g.get('ov_notice')}))
-        if not reason and item.get('cable_conflict') and station:
-            reason = 'De broncodes verschillen, maar alle afzonderlijke herleidingen noemen hetzelfde station.'
-        rows.append({'fid': item['fid'], 'Master Asset ID': ident, 'Kabelgroep': code, 'Station': station,
-                     'Bestaand station': text(item.get('station')), 'MS-station': '; '.join(sources),
-                     'Transformatorvelden': '; '.join(sorted({t for group in groups for t in group.get('transformers', [])})), 'Status': status,
-                     'Controle': comparison, 'Referentiestation': '; '.join(expected), 'Reden': reason,
-                     'Herkomst': '; '.join(sorted({g.get('evidence', 'LS-schakelpad') for g in groups if g})),
-                     'OV-registratiekandidaten': '; '.join(sorted({s for g in groups for s in g.get('ov_registered_stations', [])})),
-                     'Originele kabelcodes': text(item.get('original_cable', item.get('cable'))),
-                     'Kabelkoppeling': item.get('cable_evidence', 'Kabelcode uit aansluitingenlaag'),
-                     'Pad': (item['cable_evidence'] + ' → ' if item.get('cable_evidence') else '') +
-                            ' | '.join(f"{c}: {g.get('path', '')}" for c, g in zip(codes, groups))})
-    unmatched = sorted(ident for ident in reference if counts[ident] == 0)
-    if reference_path and file_digest(reference_path) != reference_digest:
-        raise ValueError('De controle-CSV veranderde tijdens het inlezen.')
-    return {'rows': rows, 'summary': dict(Counter(r['Status'] for r in rows)),
-            'comparison': dict(Counter(r['Controle'] for r in rows)), 'reference_missing_in_layer': unmatched,
-            'reference_rows_without_id': ref_missing, 'reference_duplicate_ids': sum(v > 1 for v in ref_counts.values()),
-            'reference_file': str(Path(reference_path).resolve()) if reference_path else '',
-            'reference_digest': reference_digest, 'mapping': mapping}
-
-
-def export_report(result, directory):
-    directory = Path(directory); directory.mkdir(parents=True, exist_ok=True)
-    for name, rows in (('Aansluitingen.csv', result['rows']), ('Schema-controles.csv', result['mapping']['issues']),
-                       ('Railcorrecties.csv', result['mapping']['corrected_rails']), ('Veldcorrecties.csv',result['mapping'].get('corrected_fields',[])),
-                       ('Stationsankers.csv',result['mapping'].get('station_anchors',[]))):
-        with (directory / name).open('w', encoding='utf-8-sig', newline='') as stream:
-            fields = list(dict.fromkeys(key for row in rows for key in row))
-            if fields:
-                writer = csv.DictWriter(stream, fieldnames=fields, delimiter=';'); writer.writeheader(); writer.writerows(rows)
-    summary = {k: v for k, v in result.items() if k not in ('rows', 'mapping')}
-    summary.update(schema_mode=result['mapping']['mode'], schema_counts=result['mapping']['counts'],
-                   schema_source_digests=result['mapping']['files'])
-    (directory / 'Vergelijking.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding='utf-8')
-    (directory / 'LEESMIJ.txt').write_text(
-        'Herleiding volgens geregistreerde smeltposities en de gebruikersregel: mes voedt rail, numerieke zekering voert af. '
-        'Rails blijven gescheiden zonder K. Geen actuele vermogensstroom of bewijs van live schakelstand. '
-        'De controle-CSV wordt uitsluitend op Master Asset ID vergeleken en levert geen voorspellingen. '
-        'Bij XML/Excel controleert LS-DXF ook fysieke veldnummers; een administratief bovenliggend veld kan onjuist zijn. '
-        'De afzonderlijke DXF-route gebruikt geografische stationsankers in RD New, exacte kabeltekstankers en volledige tekstvolgorde langs verwijslijnen. '
-        'Een verwijslijn of gewone kruising vormt geen elektrische verbinding. Onzekere koppelingen blijven onbehandeld. '
-        'Een optionele OV-DXF bevestigt kabelcodes bij een uniek geregistreerd actief stationveld; dit bewijst geen OV-schakelstand. '
-        'Een bewezen LS-pad blijft leidend bij een afwijkende OV-registratie. Herkomst en kandidaten staan per aansluiting vermeld. '
-        'Meerdere kabelgroepen moeten dezelfde bron aanwijzen. Een unieke wederzijdse object-ID-relatie met een actieve aansluitkabel kan de specifieke groep bepalen. '
-        'Een station kan meerdere fysieke trafos hebben. Bekijk afwijkingen en schema-controles vóór toepassen.\n', encoding='utf-8')
-    return str(directory)

@@ -1,5 +1,7 @@
 # DXF-schema’s, verwijslijnen en fysieke veldkoppeling — v1.30.0
 
+> Historische documentatie: de zelfstandige pagina **1.4. Voedend station uit LS-schema**, inclusief de DXF-stationskoppeling, is vanaf **v1.33.11 verwijderd**. Onderstaande werkwijze en metingen beschrijven de toenmalige versie.
+
 ## Gebruik
 
 Open **1.4. Voedend station uit LS-schema** in het echte dashboard. Bovenaan staat nu **Herleidingsmethode**:

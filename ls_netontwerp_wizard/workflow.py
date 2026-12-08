@@ -281,6 +281,11 @@ class WorkflowRunner:
             )
 
         station_index = layer.fields().lookupField("Station")
+        from .connection_sources import validate_station_field
+        try:
+            validate_station_field(layer)
+        except ValueError as exc:
+            raise QgsProcessingException(str(exc)) from exc
         if not layer.startEditing():
             raise QgsProcessingException(
                 "De ontwerpstroomlaag kon niet worden bewerkt om de "
@@ -967,9 +972,20 @@ class WorkflowRunner:
     def _write_state(state):
         state_file = Path(state["result_dir"]) / "ls_netontwerp_workflow.json"
         state["state_file"] = str(state_file)
-        state_file.write_text(
-            json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8"
+        serialized = json.dumps(state, ensure_ascii=False, indent=2)
+        # A partial/disk-full write must never truncate the last resumable
+        # workflow.  Replace it only after the new JSON is fully on disk.
+        descriptor, pending = tempfile.mkstemp(
+            prefix=".ls_netontwerp_workflow_", suffix=".tmp", dir=state_file.parent
         )
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                stream.write(serialized)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(pending, state_file)
+        finally:
+            Path(pending).unlink(missing_ok=True)
         project = QgsProject.instance()
         project.writeEntry("LSNetontwerp", "state_file", str(state_file))
         project.writeEntry("LSNetontwerp", "fase", state["status"])

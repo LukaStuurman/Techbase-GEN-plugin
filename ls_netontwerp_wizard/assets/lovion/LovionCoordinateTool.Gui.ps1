@@ -6588,9 +6588,9 @@ function Open-LovionConnectionsForStation {
             Assert-LovionAutomationNotCancelled
             throw ("Stationnummer {0} kon niet in Lovion worden ingevoerd." -f $StationNumber)
         }
-        if ($null -eq (Wait-LovionScreenPattern -Pattern ([regex]::Escape($StationNumber)) -TimeoutSeconds 30 -Description ("stationnummer {0}" -f $StationNumber))) {
-            throw ("Stationnummer {0} werd na het invoeren niet op het Lovion-scherm gevonden." -f $StationNumber)
-        }
+        # Some Lovion/Citrix views cannot reliably OCR the correctly typed number.
+        # Let the input settle, then continue with the query/result checks below.
+        Start-Sleep -Milliseconds 500
         Assert-LovionAutomationNotCancelled
 
         Invoke-LovionStationOcrClick -TargetText 'EXPLORE' -Description 'de tab EXPLORE' -TimeoutSeconds 30 -MinXRatio 0.00 -MaxXRatio 0.18 -MinYRatio 0.00 -MaxYRatio 0.10 -AfterClickMilliseconds 500
