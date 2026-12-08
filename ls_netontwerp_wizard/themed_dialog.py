@@ -338,7 +338,7 @@ class LSNetontwerpDashboardDialog(LSNetontwerpDialog):
         step2 = self._make_step_card(
             2,
             "Brondata controleren",
-            "Corrigeer waarden voordat de clustering wordt opgebouwd.",
+            "Controleer brondata, maak sleuven en stel de Scope-layout in vóór clustering.",
             [
                 self._dashboard_button(
                     "2a. Stroom aanpassen", 2, target=self.edit_values_button
@@ -361,6 +361,12 @@ class LSNetontwerpDashboardDialog(LSNetontwerpDialog):
                     target=self.edit_zero_current_button,
                     secondary=True,
                 ),
+                self._dashboard_button("2e. Sleuvenlaag maken", 2,
+                    callback=self.open_prepared_trenches, secondary=True),
+                self._dashboard_button("2f. Scope-layout openen", 2,
+                    callback=self.open_scope_layout_designer, secondary=True),
+                self._dashboard_button("2g. Scope-layout instellen", 2,
+                    callback=self.open_scope_options, secondary=True),
             ],
         )
         step3 = self._make_step_card(

@@ -56,6 +56,14 @@ Zie het [uitvoeringsplan](CLUSTER_EDITING_PLAN.md), [de volledige implementatie 
 
 Installeer de ZIP via **Plugins → Plugins beheren en installeren → Installeren vanuit ZIP** en herstart QGIS.
 
+### Scope en sleuven vóór clustering
+
+Na **1.1 Ontwerpstroom maken** staan de volgende acties bij stap 2:
+
+- **2e. Sleuvenlaag maken:** maakt een bewerkbare GeoPackage-laag voor controle, ook zonder clustering. Opnieuw openen behoudt eigen wijzigingen. De clustering gebruikt de oorspronkelijke kabelbronnen en historische richtingen, niet de bewerkingen in deze controlelaag.
+- **2f. Scope-layout openen:** opent de QGIS-layoutontwerper. De Scope gebruikt vóór en na clustering dezelfde opmaak. Titel, eigen layoutonderdelen en handmatig ingestelde kaartuitsnede gaan mee naar het resultaatproject; kaartlagen en het stationsoverzicht worden bijgewerkt.
+- **2g. Scope-layout instellen:** kies optioneel een aparte scopepolygoon en een buurtgebied (paarse stippellijn), uit het project of een vectorbestand. Zonder aparte scopepolygoon gebruikt Scope het plangebied. **Verberg stations buiten de scopepolygoon** werkt op de kaart en in het stationsoverzicht; stations op de grens blijven zichtbaar. Dit wijzigt geen bronlaag of clustering. De instellingen zijn ook beschikbaar in het resultaatproject.
+
 - **Clustering aanpassen (4a):** zet meerdere wijzigingen klaar, controleer capaciteit en routes en pas de hele wachtrij gezamenlijk toe. De gebieden worden één keer opgebouwd; het kabelnet wordt binnen de batch hergebruikt.
 - **Stationsbeheer:** laat nieuwe stations vervallen of markeer bestaande stations als ‘Te verwijderen’. Verplaats de aansluitingen naar één gekozen station of laat een geldige herverdeling zoeken. Bescherm stations tegen verwijderen en neem beschermde nieuwe stations mee bij een volgende berekening. Bestaande brongegevens blijven behouden; een aparte laag toont te verwijderen stations. Stationskeuzes en uitsluitingsstralen blijven in het project bewaard.
 - **Terugzetten:** de laatste toepassing kan inclusief verwijderde stations, gebieden, routes en stationskeuzes ongedaan gemaakt worden, ook na opnieuw openen. De vier resultaatlagen worden gezamenlijk opgeslagen; een schrijffout draait de databasewijzigingen terug.

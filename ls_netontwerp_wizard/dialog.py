@@ -3739,6 +3739,51 @@ class LSNetontwerpDialog(QDialog):
         self.page_stack.setCurrentWidget(self.schema_link_page)
         self.setWindowTitle("LS Netontwerp Wizard – voedend station uit LS-schema")
 
+    def open_scope_layout_designer(self):
+        scope = QgsProject.instance().layoutManager().layoutByName("Scope")
+        if scope is None or self.iface is None:
+            QMessageBox.information(self, "Scope-layout", "Maak eerst de ontwerpstroom in stap 1 en open het werkproject in QGIS.")
+            return
+        self.iface.openLayoutDesigner(scope)
+
+    def open_scope_options(self):
+        if not self.prepared_state:
+            self._restore_prepared_state()
+        state = self.prepared_state
+        current = QgsProject.instance().fileName()
+        work = state.get("work_project") if state else None
+        final = state.get("final_project") if state else None
+        is_work = bool(current and work and Path(work).resolve() == Path(current).resolve())
+        is_final = bool(current and final and Path(final).resolve() == Path(current).resolve())
+        if not (is_work or is_final):
+            QMessageBox.information(self, "Scope-layout instellen",
+                "Maak eerst de ontwerpstroom in stap 1, of open het QGIS-werk- of resultaatproject opnieuw.")
+            return
+        from .scope_options import ScopeOptionsDialog
+        ScopeOptionsDialog(self, result=is_final).exec()
+
+    def open_prepared_trenches(self):
+        if not self.prepared_state:
+            self._restore_prepared_state()
+        state = self.prepared_state
+        work = state.get("work_project") if state else None
+        current = QgsProject.instance().fileName()
+        if not work or not current or Path(work).resolve() != Path(current).resolve():
+            QMessageBox.information(self, "Sleuvenlaag maken", "Open het werkproject na stap 1 om de sleuvenlaag vóór clustering te maken.")
+            return
+        update = self._make_progress("Sleuvenlaag voorbereiden…")
+        try:
+            from .prepared_trenches import open_or_create_prepared_trenches
+            layer = open_or_create_prepared_trenches(state, progress=update)
+            if self.iface is not None:
+                self.iface.setActiveLayer(layer)
+                self.iface.mapCanvas().refresh()
+            self.status_label.setText("Sleuvenlaag gereed. Je kunt de laag nu in QGIS bewerken.")
+        except Exception as exc:
+            QMessageBox.warning(self, "Sleuvenlaag niet gemaakt", str(exc))
+        finally:
+            self._finish_progress()
+
     def refresh_work_scope(self, target_layer=None):
         """Report layout errors separately from the already saved station links."""
         if not self.prepared_state:

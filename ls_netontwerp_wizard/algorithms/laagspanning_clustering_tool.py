@@ -1787,7 +1787,11 @@ verzoek zichtbaar worden.
                 station_colors = json.loads(str(scope_source.customProperty("LSNetontwerp/station_colors", "{}"))) if scope_source is not None else {}
             except (ValueError, TypeError):
                 station_colors = {}
+            scope_options = output_dir / "scope_voorbereiding.json"
+            scope_presentation = (json.loads(scope_options.read_text(encoding="utf-8"))
+                                  if scope_options.is_file() else {})
             (output_dir / "scope_invoer.json").write_text(json.dumps({
+                **scope_presentation,
                 "stations_uri": f"{scope_stations}|layername=stations",
                 "station_field": "Stationsnaa",
                 "station_capacity_field": "Status" if selected_capacity_name else "",

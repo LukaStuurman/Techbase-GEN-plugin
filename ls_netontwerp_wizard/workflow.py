@@ -798,6 +798,9 @@ class WorkflowRunner:
             "current_field": values.get("field_design_current", "Hoogste Trafo"),
             "station_colors": colors if isinstance(colors, dict) else {},
             "only_plan": bool(values.get("only_plan", False)),
+            "hide_outside_stations": bool(state.get("scope_hide_outside_stations", False)),
+            "neighborhood_uri": state.get("scope_neighborhood_uri", ""),
+            "scope_polygon_uri": state.get("scope_polygon_uri", ""),
         }
         (output_dir / "scope_invoer.json").write_text(json.dumps({
             **scope_context, "points_uri": points_uri, "stations_uri": stations_uri,
@@ -807,6 +810,26 @@ class WorkflowRunner:
         if save:
             WorkflowRunner._write_state(state)
         return True
+
+    @staticmethod
+    def _stage_scope_presentation(state, output_dir):
+        """Pass the work layout to the separate QGIS result-project generator."""
+        source = Path(state["result_dir"]) / "04_scope"
+        inputs = source / "scope_invoer.json"
+        template = source / "scope.qpt"
+        if not (inputs.is_file() and template.is_file()):
+            return
+        output_dir = Path(output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        context = json.loads(inputs.read_text(encoding="utf-8"))
+        # Accept only presentation settings and the prepared connection source.
+        result = {key: context[key] for key in ("points_uri", "current_field", "only_plan",
+                  "hide_outside_stations", "neighborhood_uri", "scope_polygon_uri") if key in context}
+        result["scope_template"] = "scope_voorbereiding.qpt"
+        result["use_original_points"] = True
+        shutil.copy2(template, output_dir / result["scope_template"])
+        (output_dir / "scope_voorbereiding.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
 
     def prepare(self):
         cpu_threads = self._configure_cpu_threads()
@@ -1161,6 +1184,7 @@ class WorkflowRunner:
             state["clustering_dir"] = str(clustering_dir)
         clustering_dir.mkdir(parents=True, exist_ok=True)
         self.refresh_work_scope(state, save=False)
+        self._stage_scope_presentation(state, clustering_dir)
         state["status"] = "clustering_bezig"
         self._write_state(state)
 
@@ -1288,6 +1312,10 @@ class WorkflowRunner:
                 scope_context["station_capacity_overrides"] = {
                     name: rule.get("kva") for name, rule in state.get("station_rules", {}).items()
                     if rule.get("capacity_override") and not rule.get("status")}
+            self._stage_scope_presentation(state, output_dir)
+            presentation = output_dir / "scope_voorbereiding.json"
+            if presentation.is_file():
+                scope_context.update(json.loads(presentation.read_text(encoding="utf-8")))
             manifest.write_text(json.dumps(scope_context, ensure_ascii=False, indent=2), encoding="utf-8")
         self.progress(10, "Berekende clustering openen voor projectherstel")
         feedback = StageFeedback(self.progress, 10, 95, "QGIS-project herstellen")
