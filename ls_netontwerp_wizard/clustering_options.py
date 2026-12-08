@@ -43,6 +43,8 @@ def save_options(state, values, plan=None, selected_only=False):
     if plan is None:
         data["plan_gpkg"] = ""
         data["values"].update(plan="", only_plan=False)
+        if not data.get("scope_polygon_uri"):
+            data["scope_hide_outside_stations"] = False
         for layer in QgsProject.instance().mapLayers().values():
             if layer.customProperty("LSNetontwerp/plan_layer", False):
                 layer.setCustomProperty("LSNetontwerp/plan_layer", False)

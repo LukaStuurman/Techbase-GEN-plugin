@@ -9,13 +9,14 @@ from uuid import uuid4
 
 from qgis.PyQt.QtCore import Qt, QVariant
 from qgis.PyQt.QtGui import QColor, QFont
-from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransform, QgsFeature, QgsField, QgsGeometry,
+from qgis.PyQt.QtXml import QDomDocument
+from qgis.core import (Qgis, QgsCategorizedSymbolRenderer, QgsCoordinateTransform, QgsFeature, QgsField, QgsFillSymbol, QgsGeometry,
     QgsCoordinateReferenceSystem, QgsExpression, QgsLayoutItemLabel, QgsLayoutItemLegend, QgsLayoutItemMap,
     QgsLayoutItemMapGrid, QgsLayoutItemPage, QgsLayoutPoint, QgsLayoutSize, QgsLegendStyle,
     QgsLineSymbol, QgsMarkerSymbol, QgsPalLayerSettings, QgsPrintLayout,
     QgsMessageLog, QgsProperty, QgsProviderRegistry, QgsReadWriteContext, QgsRectangle,
     QgsRendererCategory, QgsSymbolLayer, QgsTextBufferSettings, QgsTextFormat, QgsVectorFileWriter,
-    QgsVectorLayer, QgsVectorLayerSimpleLabeling, QgsVariantUtils)
+    QgsVectorLayer, QgsVectorLayerSimpleLabeling, QgsVariantUtils, QgsWkbTypes)
 
 try:
     from .layout_style_utils import configure_layout_style, ensure_scope_connection_labels, ensure_connections_legend, map_grid_enum
@@ -97,7 +98,7 @@ def _format_scope_kva(value):
     return f"{float(value):.2f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
-def _station_rows(project, source, target, context, linked_names, extent, *, original, extent_crs):
+def _station_rows(project, source, target, context, linked_names, extent, *, original, extent_crs, boundary=None):
     """Keep source station types separate from the output's Bestaand/Nieuw status."""
     name_index = field(source, context.get("station_field", "Station"), "Station", "Cluster", "Stationsnaam", "Stationsnaa")
     type_index = field(source, "Type")
@@ -119,7 +120,10 @@ def _station_rows(project, source, target, context, linked_names, extent, *, ori
         map_shape = QgsGeometry(shape)
         if target.crs() != extent_crs:
             map_shape.transform(QgsCoordinateTransform(target.crs(), extent_crs, project))
-        if name not in linked_names and not extent.intersects(map_shape.boundingBox()):
+        if boundary is not None:
+            if not boundary.intersects(shape):
+                continue
+        elif name not in linked_names and not extent.intersects(map_shape.boundingBox()):
             continue
         row = QgsFeature(target.fields())
         row.setGeometry(shape)
@@ -200,6 +204,8 @@ def repair_scope_station_snapshot(project, layout, points, stations):
         return False
     map_item = layout.itemById("scopekaart")
     if map_item is None:
+        return False
+    if layout.customProperty("LSNetontwerp/scope_inside_only", False):
         return False
     linked_names = {text(feature["Station"]) for feature in points.getFeatures() if text(feature["Station"])}
     existing_names = {text(feature["Station"]) for feature in stations.getFeatures() if text(feature["Station"])}
@@ -377,7 +383,8 @@ def ensure_scope_station_table(layout, points, stations, *, force=False):
     for feature in points.getFeatures():
         name = text(feature["Station"])
         if name:
-            names.add(name)
+            if not layout.customProperty("LSNetontwerp/scope_inside_only", False) or name in capacities:
+                names.add(name)
         else:
             unlinked = True
     lines = []
@@ -575,7 +582,7 @@ def _new_scope_layout(project, map_extent, map_crs):
 
     table_title = QgsLayoutItemLabel(layout)
     table_title.setId("stationsoverzicht_titel")
-    table_title.setText("Stationsoverzicht")
+    table_title.setText("Scope - bestaande stations")
     table_font = QFont("Arial", 9)
     table_font.setBold(True)
     table_title.setFont(table_font)
@@ -653,7 +660,42 @@ def _new_scope_layout(project, map_extent, map_crs):
     return layout
 
 
-def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, context=None, work_scope=False):
+def _scope_geometry(project, layer, target_crs):
+    if layer is None:
+        return None
+    transform = (QgsCoordinateTransform(layer.crs(), target_crs, project)
+                 if layer.crs() != target_crs else None)
+    shapes = []
+    for feature in layer.getFeatures():
+        shape = QgsGeometry(feature.geometry())
+        if not shape.isEmpty():
+            if transform is not None:
+                shape.transform(transform)
+            shapes.append(shape.makeValid())
+    return QgsGeometry.unaryUnion(shapes) if shapes else None
+
+
+def _load_scope_template(project, path):
+    doc = QDomDocument()
+    parsed = doc.setContent(Path(path).read_text(encoding="utf-8"))
+    ok = parsed[0] if isinstance(parsed, tuple) else bool(parsed)
+    if not ok:
+        raise RuntimeError("De voorbereide Scope-layout is geen geldige QGIS-template.")
+    scope = QgsPrintLayout(project)
+    _, ok = scope.loadFromTemplate(doc, QgsReadWriteContext(), True)
+    if not ok or not isinstance(scope.itemById("scopekaart"), QgsLayoutItemMap):
+        raise RuntimeError("De voorbereide Scope-layout mist de Scope-kaart.")
+    scope.setName("Scope")
+    return scope
+
+
+def _extent_key(map_item):
+    extent = map_item.extent()
+    return ",".join(f"{n:.6f}" for n in
+                    (extent.xMinimum(), extent.yMinimum(), extent.xMaximum(), extent.yMaximum()))
+
+
+def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, context=None, work_scope=False, update_existing=False):
     """Create or update Scope; the final design keeps an independent snapshot."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -661,23 +703,36 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
     if context is None:
         context = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {}
     previous = project.layoutManager().layoutByName("Scope")
-    if previous is not None and not work_scope:
+    if previous is not None and not (work_scope or update_existing):
         raise RuntimeError("Er bestaat al een Scope-layout in het resultaatproject.")
+    boundary_layer = loaded.get("plangebied")
+    custom_boundary = bool(context.get("scope_polygon_uri"))
+    if custom_boundary:
+        boundary_layer = _context_layer(context["scope_polygon_uri"], "Scopepolygoon", manifest)
+        if (not boundary_layer.isValid() or not boundary_layer.crs().isValid()
+                or boundary_layer.geometryType() != QgsWkbTypes.PolygonGeometry):
+            raise RuntimeError("De opgeslagen scopepolygoon kan niet worden geopend.")
     old_layers = [layer.id() for layer in project.mapLayers().values()
                   if layer.customProperty("LSNetontwerp/scope_snapshot", False)] if previous is not None else []
+    template = context.get("scope_template")
     if previous is not None:
         scope = previous
+    elif template:
+        scope = _load_scope_template(project, output_dir / template)
     elif layout is not None:
         base_map = layout.itemById("clusterkaart")
         scope = _new_scope_layout(project, QgsRectangle(base_map.extent()), base_map.crs())
     else:
-        extent_layer = loaded.get("plangebied", loaded["aansluitingen_geclusterd"])
+        extent_layer = boundary_layer or loaded["aansluitingen_geclusterd"]
         extent = QgsRectangle(extent_layer.extent())
         if extent_layer.crs() != project.crs():
             extent = QgsCoordinateTransform(extent_layer.crs(), project.crs(), project).transformBoundingBox(extent)
         extent.grow(100.0)
         scope = _new_scope_layout(project, extent, project.crs())
     map_item = scope.itemById("scopekaart")
+    prior_auto_extent = scope.customProperty("LSNetontwerp/scope_auto_extent", "")
+    extent_was_edited = bool(prior_auto_extent and prior_auto_extent != _extent_key(map_item))
+    scope.setCustomProperty("LSNetontwerp/scope_inside_only", bool(context.get("hide_outside_stations")))
     def geometry(layer, feature, target_crs):
         result = QgsGeometry(feature.geometry())
         if layer.crs() != target_crs:
@@ -685,7 +740,8 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
         return result
     source = loaded["aansluitingen_geclusterd"]
     from_original = False
-    if field(source, "Station") < 0 and context.get("points_uri"):
+    same_work_points = bool(context.get("use_original_points"))
+    if (same_work_points or field(source, "Station") < 0) and context.get("points_uri"):
         original = _context_layer(context["points_uri"], "Scope bron", manifest)
         if original.isValid():
             source, from_original = original, True
@@ -715,20 +771,20 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
     # Older results lost IDs. Select original features by their exact geometry,
     # without assigning one apartment's identity to another coincident point.
     result_geometries = ({bytes(geometry(loaded["aansluitingen_geclusterd"], feature, points.crs()).asWkb())
-                          for feature in loaded["aansluitingen_geclusterd"].getFeatures()} if from_original else set())
-    plan_filter = None
-    if work_scope and context.get("only_plan") and "plangebied" in loaded:
-        plan = loaded["plangebied"]
-        shapes = [geometry(plan, feature, points.crs()).makeValid() for feature in plan.getFeatures()
-                  if feature.hasGeometry() and not feature.geometry().isEmpty()]
-        if shapes:
-            plan_filter = QgsGeometry.unaryUnion(shapes).buffer(0.05, 8)
+                          for feature in loaded["aansluitingen_geclusterd"].getFeatures()} if from_original and not same_work_points else set())
+    scope_boundary = (_scope_geometry(project, boundary_layer, points.crs())
+                      if context.get("hide_outside_stations") else None)
+    if context.get("hide_outside_stations") and (scope_boundary is None or scope_boundary.isEmpty()):
+        raise RuntimeError("Een geldige scopepolygoon is nodig om buitenliggende stations te verbergen.")
+    plan_geometry = (_scope_geometry(project, loaded.get("plangebied"), points.crs())
+                     if context.get("only_plan") else None)
+    plan_filter = plan_geometry.buffer(0.05, 8) if plan_geometry is not None and not plan_geometry.isEmpty() else None
     rows = []
     stations_seen = set()
     from ls_netontwerp_wizard.algorithms.laagspanning_clustering_tool import _parse_localized_number
     for feature in source.getFeatures():
         shape = geometry(source, feature, points.crs())
-        if shape.isEmpty() or (from_original and bytes(shape.asWkb()) not in result_geometries):
+        if shape.isEmpty() or (from_original and not same_work_points and bytes(shape.asWkb()) not in result_geometries):
             continue
         if plan_filter is not None and not plan_filter.intersects(shape):
             continue
@@ -784,7 +840,8 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
     stations.updateFields()
     rows = _station_rows(project, station_source, stations, context, stations_seen,
                          map_item.extent(), original=original_stations,
-                         extent_crs=map_item.crs())
+                         extent_crs=map_item.crs(),
+                         boundary=scope_boundary if context.get("hide_outside_stations") else None)
     if rows and not stations.dataProvider().addFeatures(rows)[0]:
         raise RuntimeError("De bestaande Scope-stations konden niet worden voorbereid.")
     stations.updateExtents()
@@ -805,22 +862,77 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
     group = root.findGroup("Scope - bestaande situatie")
     if group is None:
         group = root.addGroup("Scope - bestaande situatie")
+    if boundary_layer is not None:
+        # Use the result layout's original frame style in both projects.
+        # The main work map keeps its existing red plangebied style.
+        boundary_layer = snapshot(project, boundary_layer, path, "scopepolygoon", False)
+        boundary_layer.setCustomProperty("LSNetontwerp/scope_role", "boundary")
+        boundary_layer.renderer().setSymbol(QgsFillSymbol.createSimple({
+            "color": "255,255,255,0", "outline_style": "solid",
+            "outline_color": "48,48,48,255", "outline_width": "0.65",
+        }))
+        group.addLayer(boundary_layer)
+    neighborhood = None
+    if context.get("neighborhood_uri"):
+        source_neighborhood = _context_layer(context["neighborhood_uri"], "Buurtgebied", manifest)
+        if (not source_neighborhood.isValid() or not source_neighborhood.crs().isValid()
+                or source_neighborhood.geometryType() != QgsWkbTypes.PolygonGeometry):
+            raise RuntimeError("De buurtgebiedlaag voor Scope is geen geldige polygonenlaag met CRS.")
+        neighborhood = snapshot(project, source_neighborhood, path, "buurtgebied_scope", False)
+        neighborhood.setCustomProperty("LSNetontwerp/scope_role", "neighborhood")
+        neighborhood.renderer().setSymbol(QgsFillSymbol.createSimple({
+            "style": "no", "outline_style": "dash", "outline_color": "#7c3aed", "outline_width": "0.65",
+        }))
+        group.addLayer(neighborhood)
     group.addLayer(stations)
     group.addLayer(points)
     group.setItemVisibilityChecked(False)
     group.setExpanded(False)
     map_layers = [stations, points]
-    if "plangebied" in loaded:
-        map_layers.append(loaded["plangebied"])
+    if boundary_layer is not None:
+        map_layers.append(boundary_layer)
+    if neighborhood is not None:
+        # Keep the outline above the plan fill, but below stations and connections.
+        map_layers.insert(2, neighborhood)
+    previous_boundary_id = scope.customProperty("LSNetontwerp/scope_boundary_layer_id", "")
+    scope.setCustomProperty("LSNetontwerp/scope_boundary_layer_id",
+                            boundary_layer.id() if boundary_layer is not None else "")
+    managed = {layer.id() for layer in map_layers} | set(old_layers) | {previous_boundary_id}
+    retained = [layer for layer in map_item.layers() if layer.id() not in managed
+                and layer.providerType() != "wms"
+                and layer != loaded.get("plangebied")
+                and not layer.customProperty("LSNetontwerp/plan_layer", False)]
+    map_layers.extend(retained)
     background_layers = (layout.itemById("clusterkaart").layers() if layout is not None
                          else project.mapLayers().values())
     map_layers.extend(layer for layer in background_layers if layer.providerType() == "wms")
     map_item.setLayers(map_layers)
     map_item.setKeepLayerSet(True)
-    _include_station_extent(map_item, stations)
+    polygon_options = "|".join((context.get("scope_polygon_uri") or "",
+                               context.get("neighborhood_uri") or "",
+                               str(bool(context.get("hide_outside_stations")))))
+    options_changed = scope.customProperty("LSNetontwerp/scope_polygon_options", "") != polygon_options
+    scope.setCustomProperty("LSNetontwerp/scope_polygon_options", polygon_options)
+    if not template and not extent_was_edited:
+        if options_changed and (custom_boundary or neighborhood is not None
+                                or context.get("hide_outside_stations") or previous is not None):
+            combined = QgsRectangle()
+            combined.setNull()
+            for area_layer in (boundary_layer or source, neighborhood):
+                if area_layer is None or area_layer.extent().isEmpty():
+                    continue
+                ext = QgsRectangle(area_layer.extent())
+                if area_layer.crs() != map_item.crs():
+                    ext = QgsCoordinateTransform(area_layer.crs(), map_item.crs(), project).transformBoundingBox(ext)
+                combined.combineExtentWith(ext)
+            if not combined.isEmpty():
+                combined.grow(100)
+                map_item.zoomToExtent(combined)
+        if not context.get("hide_outside_stations"):
+            _include_station_extent(map_item, stations)
+    if not extent_was_edited:
+        scope.setCustomProperty("LSNetontwerp/scope_auto_extent", _extent_key(map_item))
     scope.setCustomProperty("LSNetontwerp/scope_station_extent_repaired", "1")
-    title = scope.itemById("stationsoverzicht_titel")
-    title.setText("Scope - bestaande stations")
     table = scope.itemById("scope_stationsoverzicht")
     if table is None:
         table = QgsLayoutItemLabel(scope)
@@ -833,13 +945,16 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
     table.setId("scope_stationsoverzicht")
     ensure_scope_station_table(scope, points, stations, force=True)
     legend = scope.itemById("legenda")
-    legend.setLinkedMap(map_item)
-    legend.model().rootGroup().removeAllChildren()
-    legend.model().rootGroup().addLayer(stations)
-    if "plangebied" in loaded:
-        legend.model().rootGroup().addLayer(loaded["plangebied"])
-    ensure_connections_legend(legend, points)
-    legend.updateLegend()
+    if legend is not None:
+        legend.setLinkedMap(map_item)
+        legend.model().rootGroup().removeAllChildren()
+        legend.model().rootGroup().addLayer(stations)
+        if boundary_layer is not None:
+            legend.model().rootGroup().addLayer(boundary_layer)
+        if neighborhood is not None:
+            legend.model().rootGroup().addLayer(neighborhood)
+        ensure_connections_legend(legend, points)
+        legend.updateLegend()
     if previous is None and not project.layoutManager().addLayout(scope):
         raise RuntimeError("De Scope-layout kon niet worden toegevoegd.")
     scope.setCustomProperty("LSNetontwerp/scope_capacity_version", "1")
