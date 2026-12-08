@@ -3,12 +3,20 @@
 from __future__ import annotations
 
 import csv
+import codecs
 import io
 from pathlib import Path
 
 
 def _read_text(path):
     raw = Path(path).read_bytes()
+    # Excel's Unicode Text export uses a UTF-16 BOM. Decoding it as cp1252
+    # otherwise leaves NULs between characters and hides the real headings.
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        try:
+            return raw.decode("utf-16")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Het UTF-16 CSV-bestand is onvolledig of beschadigd.") from exc
     for encoding in ("utf-8-sig", "cp1252"):
         try:
             return raw.decode(encoding)
@@ -50,12 +58,20 @@ def _unwrap_rows(text):
 
 def read_station_csv(path):
     """Return (headers, data_rows) from a comma, semicolon, or tab CSV."""
-    text = _unwrap_rows(_read_text(path))
+    text = _read_text(path)
+    if "\x00" in text:
+        raise ValueError("De CSV bevat NUL-tekens. Exporteer het bestand opnieuw als tekst-CSV.")
+    text = _unwrap_rows(text)
     sample = "\n".join(text.splitlines()[:10])
     try:
         delimiter = csv.Sniffer().sniff(sample, delimiters=",;\t").delimiter
     except csv.Error:
-        delimiter = ","
+        # A short/incomplete data row can prevent whole-sample detection.
+        # Keep the header delimiter so the row-width check still catches it.
+        try:
+            delimiter = csv.Sniffer().sniff(text.splitlines()[0], delimiters=",;\t").delimiter
+        except (csv.Error, IndexError):
+            delimiter = ","
 
     rows = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
     try:
@@ -64,6 +80,11 @@ def read_station_csv(path):
         raise ValueError("Het CSV-bestand is leeg.")
     if not headers or not any(headers):
         raise ValueError("De CSV bevat geen kolomkoppen.")
+    seen = set()
+    for header in headers:
+        if header and header.casefold() in seen:
+            raise ValueError(f"Dubbele kolomkop '{header}' in de CSV; gebruik unieke kolomkoppen.")
+        seen.add(header.casefold())
 
     data = []
     for row_number, row in enumerate(rows, start=2):
@@ -84,10 +105,10 @@ def _compact_name(value):
 
 def find_master_asset_id_column(headers):
     wanted = {"masterassetid", "masterassetidentifier"}
-    for header in headers:
-        if _compact_name(header) in wanted:
-            return header
-    return None
+    matches = [header for header in headers if _compact_name(header) in wanted]
+    if len(matches) > 1:
+        raise ValueError("De CSV bevat meerdere Master Asset ID-kolommen; gebruik één eenduidige ID-kolom.")
+    return matches[0] if matches else None
 
 
 def guess_station_name_column(headers):

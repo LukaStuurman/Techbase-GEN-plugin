@@ -3,6 +3,7 @@
 from pathlib import Path
 from uuid import uuid4
 
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEvent, QTimer
 from qgis.PyQt.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
@@ -36,6 +37,7 @@ class ScopeLayoutPage(QWidget):
         self.host = host
         self._sources = {}
         self._designer_window = None
+        self._designer_layout = None
         root = QVBoxLayout(self)
         host._add_subpage_header(root, "Scope-layout", "TechBase • opmaak, stations en gebiedsgrenzen")
         explanation = QLabel(
@@ -283,8 +285,16 @@ class ScopeLayoutPage(QWidget):
         if self.host.iface is None or not self.apply():
             return
         try:
-            designer = self.host.iface.openLayoutDesigner(self._layout())
+            layout = self._layout()
+            designer = self.host.iface.openLayoutDesigner(layout)
+            if self._designer_window is not None:
+                try:
+                    self._designer_window.removeEventFilter(self)
+                except RuntimeError:
+                    # The native designer may already have been deleted.
+                    pass
             self._designer_window = designer.window()
+            self._designer_layout = layout
             self._designer_window.installEventFilter(self)
             self._designer_window.raise_()
             self._designer_window.activateWindow()
@@ -295,12 +305,18 @@ class ScopeLayoutPage(QWidget):
     def eventFilter(self, watched, event):
         close_event = QEvent.Type.Close if hasattr(QEvent, "Type") else QEvent.Close
         if watched is self._designer_window and event.type() == close_event:
-            QTimer.singleShot(0, self._save_designer_changes)
+            layout = self._designer_layout
+            QTimer.singleShot(0, lambda: self._save_designer_changes(layout))
         return super().eventFilter(watched, event)
 
-    def _save_designer_changes(self):
-        layout = self._layout()
-        if layout is not None:
+    def _save_designer_changes(self, layout=None):
+        if sip.isdeleted(self):
+            return
+        layout = self._designer_layout if layout is None else layout
+        # Closing is queued by Qt. The project may have been cleared/reopened
+        # or a different designer opened before this callback runs. Identity
+        # also permits Save As of the same live layout without losing edits.
+        if layout is not None and layout is self._layout():
             try:
                 self._save_layout(layout)
                 self._message("De aangepaste scope-opmaak is opgeslagen.")

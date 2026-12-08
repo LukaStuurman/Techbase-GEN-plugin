@@ -1,17 +1,17 @@
 """Explicit, persistent user-drawn links for another automatic clustering run."""
-from pathlib import Path
-from datetime import datetime
 from qgis.core import (QgsFeature,QgsGeometry,QgsProject,QgsVectorLayer,
-                       QgsVectorFileWriter,QgsCoordinateTransform,QgsRectangle)
+                       QgsCoordinateTransform,QgsRectangle)
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QTimer
 
 
 def merged_cables(source, repair_uri, function_field):
     if not repair_uri:return source
     base=source if isinstance(source,QgsVectorLayer) else QgsVectorLayer(source,'Kabels bron','ogr')
-    repair=QgsVectorLayer(repair_uri,'Getekende verbindingssleuven','ogr')
+    repair=repair_uri if isinstance(repair_uri,QgsVectorLayer) else QgsVectorLayer(repair_uri,'Getekende verbindingssleuven','ogr')
     if not base.isValid() or not repair.isValid():raise ValueError('De kabelbron of opgeslagen verbindingssleuven kunnen niet worden geopend.')
-    result=QgsVectorLayer('MultiLineString?crs='+base.crs().authid(),'Kabels met getekende sleuven','memory')
+    result=QgsVectorLayer('MultiLineString','Kabels met getekende sleuven','memory')
+    result.setCrs(base.crs())
     provider=result.dataProvider();provider.addAttributes(list(base.fields()));result.updateFields()
     for layer in (base,repair):
         for feature in layer.getFeatures():
@@ -39,7 +39,23 @@ def validate_link(geometry, cables, plan, tolerance):
 
 
 class RepairDrawing:
-    def __init__(self,host):self.host=host;self.layer=None;self.zoom_index=0
+    def __init__(self,host):self.host=host;self.layer=None;self.zoom_index=0;self._session=None
+
+    def cancel(self):
+        """Discard only the active temporary drawing and invalidate its timer."""
+        drawing=self.layer
+        self.layer=None
+        self._session=None
+        if drawing is None:return
+        if not sip.isdeleted(drawing):
+            try:
+                if drawing.isEditable():drawing.rollBack()
+                if not sip.isdeleted(drawing):QgsProject.instance().removeMapLayer(drawing.id())
+            except RuntimeError:
+                pass
+        if self.host.iface is not None:
+            try:self.host.iface.actionPan().trigger()
+            except RuntimeError:pass
 
     def zoom(self):
         host=self.host;folder=host._clustering_diagnostic_folder
@@ -69,45 +85,50 @@ class RepairDrawing:
         host=self.host;state=host.prepared_state
         if host.iface is None or not state:raise ValueError('Open het voorbereide werkproject in QGIS Desktop.')
         if self.layer is not None:
-            if self.layer.isEditable():self.layer.rollBack()
-            QgsProject.instance().removeMapLayer(self.layer.id());self.layer=None
-            host.iface.actionPan().trigger();host.clustering_issue_label.setText('Tekenen geannuleerd; geen verbindingssleuf opgeslagen.');return
+            self.cancel()
+            host.clustering_issue_label.setText('Tekenen geannuleerd; geen verbindingssleuf opgeslagen.');return
         if not state.get('plan_gpkg'):raise ValueError('Kies eerst een plangebied voor deze herstelroute.')
         base=QgsVectorLayer(f"{state['import_gpkg']}|layername={state['values']['layer_main_cables']}",'Kabels bron','ogr')
         plan=QgsVectorLayer(str(state['plan_gpkg'])+'|layername=plangebied','Herstelplangebied','ogr')
         if not base.isValid() or not plan.isValid():raise ValueError('Kabelbron of plangebied kan niet worden geopend.')
         if base.crs()!=plan.crs():raise ValueError('De kabelbron en het herstelplangebied moeten hetzelfde coördinatenstelsel hebben.')
+        from .workflow import WorkflowRunner
         previous=state.get('repair_trenches','')
+        if previous:
+            live=WorkflowRunner._project_layer_by_source(previous)
+            if live is not None:previous=live
         cables=merged_cables(base,previous,state['values']['field_main_function'])
-        drawing=QgsVectorLayer('LineString?crs='+base.crs().authid(),'Ontbrekende sleuf tekenen','memory')
-        QgsProject.instance().addMapLayer(drawing);drawing.startEditing();self.layer=drawing
+        drawing=QgsVectorLayer('LineString','Ontbrekende sleuf tekenen','memory')
+        drawing.setCrs(base.crs())
+        QgsProject.instance().addMapLayer(drawing)
+        if not drawing.startEditing():
+            QgsProject.instance().removeMapLayer(drawing.id())
+            raise ValueError('Tekenen van de verbindingssleuf kon niet starten.')
+        self.layer=drawing
+        session=object();self._session=session
         done={'busy':False}
         def added(fid):
-            if not done['busy']:done['busy']=True;QTimer.singleShot(0,save)
+            if self._session is session and self.layer is drawing and not done['busy']:
+                done['busy']=True;QTimer.singleShot(0,save)
         def save():
+            if self._session is not session or self.layer is not drawing:return
+            if sip.isdeleted(drawing) or host.prepared_state is not state:
+                self.cancel();return
             host.showNormal()
             try:
                 features=list(drawing.getFeatures())
                 if len(features)!=1:raise ValueError('Teken één verbindingssleuf per keer.')
-                geometry=features[0].geometry()
+                geometry=QgsGeometry(features[0].geometry())
+                drawing_crs=drawing.crs()
                 validate_link(geometry,cables,plan,float(state['values'].get('node_tolerance',1.)))
-                drawing.commitChanges()
-                target=Path(state['clustering_dir'])/('verbindingssleuven_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f')+'.gpkg')
-                combined=QgsVectorLayer('LineString?crs='+base.crs().authid(),'Verbindingssleuven','memory')
-                for layer in ([QgsVectorLayer(previous,'vorige','ogr')] if previous else [])+[drawing]:
-                    for feature in layer.getFeatures():
-                        copy=QgsFeature();copy.setGeometry(feature.geometry());combined.dataProvider().addFeatures([copy])
-                options=QgsVectorFileWriter.SaveVectorOptions();options.driverName='GPKG';options.layerName='verbindingssleuven'
-                error=QgsVectorFileWriter.writeAsVectorFormatV3(combined,str(target),QgsProject.instance().transformContext(),options)
-                if error[0]!=QgsVectorFileWriter.NoError:raise ValueError('Verbindingssleuf opslaan mislukt: '+str(error))
-                state['repair_trenches']=str(target)+'|layername=verbindingssleuven'
-                from .workflow import WorkflowRunner
-                WorkflowRunner(state['values'],lambda *_:None)._write_state(state)
-                QgsProject.instance().addMapLayer(QgsVectorLayer(state['repair_trenches'],'Getekende verbindingssleuven','ogr'))
+                # The persistent save also writes the project.  Its temporary
+                # drawing layer must not reappear after opening that project.
+                self.cancel()
+                # The shared save retains the existing supplement, its CRS,
+                # attributes and open edits instead of rebuilding it as RD.
+                WorkflowRunner.save_precluster_trench(state,geometry,drawing_crs)
                 host.clustering_issue_label.setText('Verbindingssleuf opgeslagen. Klik Automatische clustering om opnieuw te controleren en te berekenen. De bronkabels zijn niet aangepast.')
             except Exception as exc:host.clustering_issue_label.setText(str(exc))
             finally:
-                if drawing.isEditable():drawing.rollBack()
-                QgsProject.instance().removeMapLayer(drawing.id());self.layer=None
-                host.iface.actionPan().trigger()
+                if self._session is session and self.layer is drawing:self.cancel()
         drawing.featureAdded.connect(added);host.iface.setActiveLayer(drawing);host.iface.actionAddFeature().trigger();host.showMinimized()

@@ -570,6 +570,43 @@ def update_scope_presentation(project, layout, *, hide_stations_outside_scope=No
     the checkbox off restores them; no calculation source or assignment changes.
     ``neighborhood=None`` removes that display boundary, omission keeps it.
     """
+    if layout.itemById("scopekaart") is None:
+        raise ValueError("De Scope-layout bevat geen scopekaart.")
+    original_xml = _layout_xml(layout)
+    original_layers = set(project.mapLayers())
+    original_dirty = project.isDirty()
+    snapshot_settings = {
+        layer.id(): (layer.subsetString(), {key: layer.customProperty(key) for key in layer.customPropertyKeys()})
+        for layer in project.mapLayers().values()
+        if isinstance(layer, QgsVectorLayer) and layer.customProperty("LSNetontwerp/scope_snapshot", False)
+    }
+    try:
+        return _update_scope_presentation(
+            project, layout, hide_stations_outside_scope=hide_stations_outside_scope,
+            neighborhood=neighborhood, scope_layer=scope_layer, adjust_extent=adjust_extent)
+    except Exception:
+        # A failed OGR write must not leave the map filtered while its controls,
+        # table and saved presentation still describe the previous situation.
+        for layer_id, (subset, properties) in snapshot_settings.items():
+            layer = project.mapLayer(layer_id)
+            if layer is not None:
+                layer.setSubsetString(subset)
+                for key in layer.customPropertyKeys():
+                    if key not in properties:
+                        layer.removeCustomProperty(key)
+                for key, value in properties.items():
+                    layer.setCustomProperty(key, value)
+        _load_layout_xml(layout, original_xml)
+        additions = [layer.id() for layer in project.mapLayers().values()
+                     if layer.id() not in original_layers and layer.customProperty("LSNetontwerp/scope_snapshot", False)]
+        if additions:
+            project.removeMapLayers(additions)
+        project.setDirty(original_dirty)
+        raise
+
+
+def _update_scope_presentation(project, layout, *, hide_stations_outside_scope,
+                               neighborhood, scope_layer, adjust_extent):
     map_item = layout.itemById("scopekaart")
     if map_item is None:
         raise ValueError("De Scope-layout bevat geen scopekaart.")
@@ -906,6 +943,21 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
     previous = project.layoutManager().layoutByName("Scope")
     if previous is not None and not work_scope:
         raise RuntimeError("Er bestaat al een Scope-layout in het resultaatproject.")
+    # Validate selected display inputs before adding any new snapshot layers or
+    # changing the existing layout. Missing external files are a common case
+    # when reopening/moving a project and must leave the usable view intact.
+    neighborhood_source = loaded.get("buurtgebied")
+    if neighborhood_source is None and context.get("neighborhood_uri"):
+        neighborhood_source = _context_layer(context["neighborhood_uri"], "Buurtgebied", manifest)
+        if not neighborhood_source.isValid():
+            raise RuntimeError("Het geselecteerde buurtgebied voor Scope kan niet worden geopend.")
+    if neighborhood_source is not None:
+        _polygon_geometry(project, neighborhood_source, neighborhood_source.crs())
+    hide = context.get("hide_stations_outside_scope", None)
+    if hide is None and previous is not None:
+        hide = str(previous.customProperty("LSNetontwerp/hide_stations_outside_scope", False)).casefold() in ("true", "1")
+    if hide:
+        _polygon_geometry(project, loaded.get("plangebied"), loaded["aansluitingen_geclusterd"].crs())
     old_layers = [layer.id() for layer in project.mapLayers().values()
                   if layer.customProperty("LSNetontwerp/scope_snapshot", False)] if previous is not None else []
     presentation_xml = _layout_xml(previous) if previous is not None else None
@@ -1106,14 +1158,8 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
         boundary = _boundary_snapshot(project, loaded["plangebied"], path, "boundary", old_role_layers.get("boundary"))
         group.addLayer(boundary)
         map_layers.append(boundary)
-    neighborhood_source = loaded.get("buurtgebied")
-    if neighborhood_source is None and context.get("neighborhood_uri"):
-        neighborhood_source = _context_layer(context["neighborhood_uri"], "Buurtgebied", manifest)
-        if not neighborhood_source.isValid():
-            raise RuntimeError("Het geselecteerde buurtgebied voor Scope kan niet worden geopend.")
     neighborhood = None
     if neighborhood_source is not None:
-        _polygon_geometry(project, neighborhood_source, neighborhood_source.crs())
         neighborhood = _boundary_snapshot(project, neighborhood_source, path, "neighborhood", old_role_layers.get("neighborhood"))
         group.addLayer(neighborhood)
         map_layers.append(neighborhood)

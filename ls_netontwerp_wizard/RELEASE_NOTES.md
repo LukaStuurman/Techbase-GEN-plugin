@@ -1,24 +1,30 @@
-# LS Netontwerp Wizard v1.33.10
+# LS Netontwerp Wizard v1.33.11
 
-## Scope en sleuven vóór clustering
+## Stationskoppeling en Lovion
 
-- **Sleuvenlaag voorbereiden** maakt vóór clustering de blijvende, bewerkbare laag **Nieuwe sleuven**. Open bewerkingen worden opgeslagen en de nieuwe lijnen gaan mee naast het oorspronkelijke kabelnet.
-- **2e. Scope-layout aanpassen** geeft direct toegang tot de QGIS-layouteditor. De vormgeving van de bestaande Scope na clustering is de gedeelde basis. Eigen teksten, kaartuitsnede, schaal, rotatie en extra items blijven behouden.
-- Het volledige bestaande stationskleurenpalet blijft gelijk vóór en na clustering, ook voor verborgen stations en stations zonder gekoppelde aansluitingen.
-- **Alle stations buiten de scope verbergen** filtert kaart en stationsoverzicht op de echte polygoon. Grenspunten blijven zichtbaar; uitschakelen herstelt de buitenstations, ook na verversen en heropenen.
-- Een afzonderlijk **Buurtgebied** kan bij invoer of later worden geladen. De paarse scopegrens en blauwe gestreepte buurtgrens blijven herkenbaar gescheiden. Het buurtgebied verandert de rekenbegrenzing niet.
-- Een projectwissel of verwijderde tekenlaag tijdens tekenen wordt veilig afgehandeld.
+- **1.4. Voedend station uit LS-schema** en de zelfstandige DXF-schemastationskoppeling zijn verwijderd, inclusief de bijbehorende dashboardingangen, vergelijkings-, schrijf-, rapport- en undo-routes.
+- Na het invoeren van een stationsnummer wacht de Lovion-macro **500 ms** en gaat door naar **EXPLORE → Start query**. De onbetrouwbare OCR-controle op exact het net ingevoerde nummer is verwijderd. Werkelijk mislukte invoer, annuleren, zoekresultaten en export worden nog gecontroleerd.
+
+## Hersteld bij de codecontrole
+
+- Workflowopslag vervangt de bestaande JSON pas nadat het nieuwe bestand volledig is geschreven; een schrijffout beschadigt de vorige workflow niet.
+- Herstelsleuven behouden het oorspronkelijke CRS, attributen, opmerkingen en open bewerkingen. Tijdelijke tekenlagen komen na opslaan en heropenen niet meer leeg terug.
+- Uitgestelde tekenacties kunnen een nieuwe tekening niet meer verwerken of annuleren. Verwijderde lagen, sluiten en plugin-unload worden veilig afgehandeld.
+- Een mislukte buurtgebied-schrijfactie herstelt de vorige Scope-filter, tabel, kleuren en kaartuitsnede. Ontbrekende gebiedsbestanden laten geen nieuwe snapshotlagen achter.
+- Sluiten van een oude layouteditor kan na een projectwissel geen nieuw project overschrijven. Een callback van een verwijderd pluginvenster stopt zonder verdere opslag.
+- Stationsnamen met voorloopnullen worden beschermd tegen numerieke kolommen. BAG-import weigert ontbrekende CRS-informatie en onvolledige dubbelcontrole door een laagfilter.
+- Excel-CSV's in UTF-16 worden correct gelezen. Dubbele kolomkoppen, meerdere ID-kolommen en beschadigde tekst worden vóór bewerken gemeld.
 
 ## Validatie
 
-De volledige [GitHub-regressiecontrole](https://github.com/LukaStuurman/Techbase-GEN-plugin/actions/runs/48171087758) op de functionele code is geslaagd, inclusief native QGIS-tests en acht nieuwe Qt-widgettests. De releasevoorbereiding wijzigt daarnaast alleen versie en documentatie.
+**42 gerichte controles** slagen: tekenacties (8), workflowpersistentie (7), Scope-foutpaden (5), CSV/BAG-invoer (13), behouden schema-parsers (3) en Lovion-stationsinvoer (6). Bestaande native QGIS-tests voor interface, Scope, sleuven, netwerk en stationspresentatie slagen eveneens. Alle suites zijn opgenomen in de automatische GitHub-controle.
 
-De echte Den Dungen-XML en -XLSX zijn volledig verwerkt in **QGIS 3.40.6** met live PDOK BAG en Kader 2.0: **2.763 aansluitingen**, **5.288 BAG-panden**, **63 ontworpen stations (31 bestaand + 32 nieuw)** en een langste route van **783,25 m** bij een grens van 850 m. Alle capaciteitscontroles en de uitvoer naar QGZ, GeoPackage, PDF, PNG en QPT slagen. De Scope behoudt de 36 oorspronkelijke stationpunten. [Volledige testverantwoording](https://github.com/LukaStuurman/Techbase-GEN-plugin/blob/v1.33.10/DEN_DUNGEN_SCOPE_INTEGRATION.md).
+De handmatige stationskoppelproef is opnieuw met de echte Den Dungen-data uitgevoerd. Na drie proefkoppelingen en één herkoppeling zijn alle bronwaarden hersteld; de volledige tabel met 2.763 aansluitingen en de import-/resultaat-GeoPackages zijn ongewijzigd. De volledige clustering is in de vorige release gevalideerd en hiervoor niet herhaald.
 
-De gebiedscontroles gebruiken proefpolygonen omdat geen scope- of buurtpolygoon was aangeleverd. De XLSX mist volledige LS-schema-invoer; handmatige proefkoppelingen bevestigen niet de oorspronkelijke elektrische topologie. De zelfstandige QGIS Desktop-app bereikte in de testomgeving het testscript niet; een volledige Desktop-kliktest, Windows en QGIS 4 zijn hier niet bewezen. De echte native QGIS-verwerking, layoutexports en Qt-widgettests zijn wel uitgevoerd.
+De lokale tests gebruiken QGIS 3.40.6 en PowerShell 7.5.4. De PowerShell-parser en productiefunctie zijn echt uitgevoerd met gesimuleerde GUI-grenzen; er is geen live Lovion-/Windows-/Citrix-sessie bediend. Een zelfstandige QGIS Desktop-kliktest en QGIS 4 zijn hier niet bewezen. [Volledige codecontrole en testverantwoording](https://github.com/LukaStuurman/Techbase-GEN-plugin/blob/v1.33.11/PLUGIN_REVIEW_1_33_11.md).
 
 ## Installatie
 
-Download **ls_netontwerp_wizard-1.33.10.zip** en installeer via **QGIS → Plugins → Plugins beheren en installeren → Installeren vanuit ZIP**. Herstart QGIS.
+Download **ls_netontwerp_wizard-1.33.11.zip** en installeer via **QGIS → Plugins → Plugins beheren en installeren → Installeren vanuit ZIP**. Herstart QGIS.
 
-[Vorige release v1.33.9](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.9) · [Pull request #39](https://github.com/LukaStuurman/Techbase-GEN-plugin/pull/39)
+[Vorige release v1.33.10](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.10)
