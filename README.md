@@ -26,9 +26,11 @@ in [test bestanden](test%20bestanden) en
 Zie [de testverantwoording met Den Dungen](DEN_DUNGEN_SCOPE_INTEGRATION.md)
 voor de uitgevoerde volledige berekening, layoutcontroles en testbeperkingen.
 
-## Laatste versie: 1.33.9
+## Laatste versie: 1.33.10
 
-[Download de QGIS-plugin](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/download/v1.33.9/ls_netontwerp_wizard-1.33.9.zip) · [Release](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.9)
+[Download de QGIS-plugin](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/download/v1.33.10/ls_netontwerp_wizard-1.33.10.zip) · [Release](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.10)
+
+**Nieuw in 1.33.10:** sleuven vóór clustering tekenen en opslaan; de Scope vooraf bewerken met behoud van dezelfde opmaak en kleuren na clustering; buitenstations omkeerbaar verbergen; een aparte buurtgrens naast de scope tonen. Volledig doorgerekend met de Den Dungen-testbestanden in QGIS 3.40.6. [Testverantwoording](DEN_DUNGEN_SCOPE_INTEGRATION.md).
 
 **Nieuw in 1.33.9:** het Scope-stationsoverzicht volgt de clustering-layout met volledig gekleurde pastelrijen en de kolommen Nr, Station, kVA, Aantal, Belast A, Max A en Benut %. De waarden volgen de oorspronkelijke stationskoppelingen en de Scope-momentopname. [Wijzigingen](ls_netontwerp_wizard/RELEASE_NOTES.md).
 
