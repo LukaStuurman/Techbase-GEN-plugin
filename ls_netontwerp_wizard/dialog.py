@@ -5,6 +5,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QSettings, QTimer, Qt, QUrl
 from qgis.PyQt.QtGui import QColor, QFont, QIcon, QPixmap, QDesktopServices
 from qgis.PyQt.QtWidgets import (
@@ -400,6 +401,12 @@ class LSNetontwerpDialog(QDialog):
         self.xml_edit = self._path_row(form, "GEN XML", "xml")
         self.excel_edit = self._path_row(right_form, "Kabelgegevens Excel", "excel")
         self.plan_edit = self._path_row(form, "Plangebied (optioneel)", "plan")
+        self.plan_edit.setToolTip("De scopepolygoon die het ontwerpgebied begrenst.")
+        self.neighborhood_edit = self._path_row(right_form, "Buurtgebied (optioneel)", "neighborhood")
+        self.neighborhood_edit.setToolTip(
+            "Een aparte gebiedsgrens voor de Scope-layout. Deze laag mag afwijken van "
+            "de scopepolygoon en verandert de berekening niet."
+        )
         self.no_plan = QCheckBox("Zonder plangebied werken")
         self.no_plan.setToolTip(
             "Gebruik de omvang van de geïmporteerde LS-aansluitingen voor de BAG-opvraag. "
@@ -546,6 +553,13 @@ class LSNetontwerpDialog(QDialog):
         self.edit_zero_current_button.setObjectName("secondaryButton")
         self.edit_zero_current_button.setEnabled(False)
         self.edit_zero_current_button.clicked.connect(self.show_zero_current_page)
+        self.scope_button = QPushButton("2e. Scope-layout aanpassen")
+        self.scope_button.setObjectName("secondaryButton")
+        self.scope_button.setToolTip(
+            "Bewerk de Scope-layout vóór of na clustering, toon een buurtgebied "
+            "en verberg stations buiten de scope."
+        )
+        self.scope_button.clicked.connect(self.show_scope_page)
         self.station_names_button = QPushButton("1.2. Stationskoppeling")
         self.station_names_button.setToolTip(
             "Koppel LOVION-stationsnummers en kleur de aansluitingen per station"
@@ -612,6 +626,7 @@ class LSNetontwerpDialog(QDialog):
         action_grid.addWidget(self.station_names_button, 3, 0, 1, 2)
         action_grid.addWidget(self.new_buildings_button, 3, 2, 1, 2)
         action_grid.addWidget(self.schema_link_button, 4, 0, 1, 4)
+        action_grid.addWidget(self.scope_button, 5, 0, 1, 4)
         root.addWidget(actions)
         self.actions_group = actions
         close_button = QPushButton("Sluiten")
@@ -644,6 +659,9 @@ class LSNetontwerpDialog(QDialog):
         from .schema_link_page import SchemaLinkPage
         self.schema_link_page = SchemaLinkPage(self)
         self.page_stack.addWidget(self.schema_link_page)
+        from .scope_layout_page import ScopeLayoutPage
+        self.scope_page = ScopeLayoutPage(self)
+        self.page_stack.addWidget(self.scope_page)
         self.page_stack.setCurrentWidget(self.main_page)
 
     def _build_manual_page(self):
@@ -863,6 +881,8 @@ class LSNetontwerpDialog(QDialog):
             "TechBase • netwerk tekenen, knippen/noden en kortste routes verversen",
         )
         explanation = QLabel(
+            "Maak met <b>Sleuvenlaag maken</b> alvast een blijvende laag voor nieuwe "
+            "sleuven in het werkproject. De clustering neemt deze lijnen later mee. "
             "Met <b>Nieuwe sleuf tekenen</b> teken je rechtstreeks in de kaart. "
             "Na de rechter muisknop wordt de lijn blijvend toegevoegd en worden "
             "alle kruisingen en T-aansluitingen automatisch geknipt/genood. Met "
@@ -871,6 +891,7 @@ class LSNetontwerpDialog(QDialog):
             "routestatistieken opnieuw berekend."
         )
         explanation.setWordWrap(True)
+        self.network_explanation = explanation
         root.addWidget(explanation)
 
         self.network_advanced_toggle = QCheckBox("Advanced")
@@ -952,6 +973,11 @@ class LSNetontwerpDialog(QDialog):
         root.addStretch(1)
         button_row = QHBoxLayout()
         button_row.addStretch(1)
+        self.network_create_layer_button = QPushButton("Sleuvenlaag maken")
+        self.network_create_layer_button.setToolTip(
+            "Maak of open de blijvende invoerlaag voor sleuven vóór clustering."
+        )
+        self.network_create_layer_button.clicked.connect(self.create_precluster_trench_layer)
         self.network_draw_button = QPushButton("Nieuwe sleuf tekenen")
         self.network_draw_button.clicked.connect(self.start_new_trench_drawing)
         self.network_refresh_button = QPushButton("Alle clusterroutes verversen")
@@ -972,6 +998,7 @@ class LSNetontwerpDialog(QDialog):
         )
         close_button = QPushButton("Sluiten")
         close_button.clicked.connect(self.close)
+        button_row.addWidget(self.network_create_layer_button)
         button_row.addWidget(self.network_draw_button)
         button_row.addWidget(self.network_selected_refresh_button)
         button_row.addWidget(self.network_refresh_button)
@@ -979,13 +1006,68 @@ class LSNetontwerpDialog(QDialog):
         root.addLayout(button_row)
         self._network_draw_layer = None
         self._network_draw_processing = False
+        self._network_drawing_precluster = False
+        self.finished.connect(self._clear_network_draw_layer)
         return page
 
     def show_network_page(self):
         self._refresh_network_layer_choices()
+        self._update_network_phase(announce=True)
         self.page_stack.setCurrentWidget(self.network_page)
         self.setWindowTitle("LS Netontwerp Wizard – sleuven en routes")
         self.resize(1120, 700 if not self.network_advanced_toggle.isChecked() else 820)
+
+    def _is_precluster_work_project(self):
+        state = self.prepared_state
+        current = QgsProject.instance().fileName()
+        return bool(state and state.get("work_project") and current
+                    and Path(current).resolve() == Path(state["work_project"]).resolve())
+
+    def _update_network_phase(self, announce=False):
+        before = self._is_precluster_work_project()
+        self.network_create_layer_button.setVisible(before)
+        self.network_create_layer_button.setEnabled(before)
+        self.network_refresh_button.setEnabled(not before)
+        self.network_selected_refresh_button.setEnabled(not before)
+        if hasattr(self, "network_selection_group"):
+            self.network_selection_group.setVisible(not before)
+        if before and announce:
+            self._set_network_status(
+                "Voor clustering: maak de sleuvenlaag en teken de gewenste nieuwe routes. "
+                "De lijnen blijven opgeslagen en worden bij clustering aan het kabelnet toegevoegd."
+            )
+
+    def prepare_precluster_trenches(self):
+        if self._active_feedback is not None:
+            return None
+        self.show_network_page()
+        return self.create_precluster_trench_layer()
+
+    def create_precluster_trench_layer(self, _checked=False):
+        if self._active_feedback is not None:
+            self._set_network_status("Wacht tot de lopende berekening is afgerond.", True)
+            return None
+        if not self._is_precluster_work_project():
+            self._set_network_status(
+                "Open eerst het werkproject uit stap 1 om sleuven vóór clustering voor te bereiden.", True
+            )
+            return None
+        try:
+            from .workflow import WorkflowRunner
+            layer = WorkflowRunner.ensure_precluster_trenches(self.prepared_state)
+            self._refresh_network_layer_choices()
+            combo = self.network_layer_combos["SLEUVEN"]
+            combo.setCurrentIndex(combo.findData(layer.id()))
+            if self.iface is not None:
+                self.iface.setActiveLayer(layer)
+            self._set_network_status(
+                f"Nieuwe sleuven is gereed ({layer.featureCount()} lijnen). "
+                "Klik op Nieuwe sleuf tekenen of bewerk deze laag met de QGIS-tekengereedschappen."
+            )
+            return layer
+        except Exception as exc:
+            self._set_network_status(f"Sleuvenlaag maken mislukt: {exc}", True)
+            return None
 
     def _build_areas_page(self):
         page = QWidget()
@@ -1515,14 +1597,33 @@ class LSNetontwerpDialog(QDialog):
             "SLEUVEN": "Sleuven geknipt/genood",
             "PLANGEBIED": "Plangebied",
         }
+        geometry_types = {
+            "AANSLUITINGEN": QgsWkbTypes.PointGeometry,
+            "STATIONS": QgsWkbTypes.PointGeometry,
+            "GEBIEDEN": QgsWkbTypes.PolygonGeometry,
+            "KABELROUTES": QgsWkbTypes.LineGeometry,
+            "SLEUVEN": QgsWkbTypes.LineGeometry,
+            "PLANGEBIED": QgsWkbTypes.PolygonGeometry,
+        }
+        before = self._is_precluster_work_project()
+        if before:
+            expected.update(AANSLUITINGEN="LS-aansluitingen ontwerpstroom",
+                            STATIONS="Bestaande stations (bron)", SLEUVEN="Nieuwe sleuven")
         for key, combo in self.network_layer_combos.items():
             previous = combo.currentData()
             combo.clear()
             if key == "PLANGEBIED":
                 combo.addItem("(geen plangebied)", "")
+            else:
+                combo.addItem("(geen laag beschikbaar)", "")
             for layer in layers:
-                combo.addItem(layer.name(), layer.id())
+                if (layer.isValid() and layer.geometryType() == geometry_types[key]
+                        and not layer.customProperty("LSNetontwerp/scope_snapshot", False)):
+                    combo.addItem(layer.name(), layer.id())
             preferred = defaults.get(key) or previous
+            if before and key == "SLEUVEN":
+                uri = self.prepared_state.get("repair_trenches", "")
+                preferred = next((layer.id() for layer in layers if uri and layer.source() == uri), None)
             index = combo.findData(preferred) if preferred else -1
             if index < 0:
                 index = combo.findText(expected[key])
@@ -1566,7 +1667,9 @@ class LSNetontwerpDialog(QDialog):
         if self.iface is None:
             self._set_network_status("Interactief tekenen vereist QGIS Desktop.", True)
             return
-        cables = self._network_selected_layer("SLEUVEN")
+        before = self._is_precluster_work_project()
+        cables = (self.create_precluster_trench_layer() if before
+                  else self._network_selected_layer("SLEUVEN"))
         if cables is None or not cables.isValid():
             self._set_network_status("Kies een geldige sleuvenlaag.", True)
             return
@@ -1589,13 +1692,15 @@ class LSNetontwerpDialog(QDialog):
         draw_layer.startEditing()
         self._network_draw_layer = draw_layer
         self._network_draw_processing = False
+        self._network_drawing_precluster = before
         self.network_draw_button.setText("Tekenen annuleren")
         draw_layer.featureAdded.connect(self._on_new_trench_feature)
         self.iface.setActiveLayer(draw_layer)
         self.iface.actionAddFeature().trigger()
         self._set_network_status(
             "Klik de sleufroute in de kaart en sluit af met de rechter muisknop. "
-            "Daarna wordt het netwerk automatisch geknipt/genood."
+            + ("De lijn wordt opgeslagen en bij clustering aan het kabelnet toegevoegd."
+               if before else "Daarna wordt het netwerk automatisch geknipt/genood.")
         )
         self.showMinimized()
 
@@ -1605,10 +1710,15 @@ class LSNetontwerpDialog(QDialog):
         self._network_draw_processing = True
         QTimer.singleShot(0, lambda: self._process_drawn_trench(int(feature_id)))
 
-    def _clear_network_draw_layer(self):
+    def _clear_network_draw_layer(self, *_args):
         draw_layer = self._network_draw_layer
-        if draw_layer is None:
-            self.network_draw_button.setText("Nieuwe sleuf tekenen")
+        # A project switch may already have destroyed the native layer while
+        # a queued featureAdded callback still refers to its Python wrapper.
+        self._network_draw_layer = None
+        self._network_draw_processing = False
+        self._network_drawing_precluster = False
+        self.network_draw_button.setText("Nieuwe sleuf tekenen")
+        if draw_layer is None or sip.isdeleted(draw_layer):
             return
         try:
             draw_layer.featureAdded.disconnect(self._on_new_trench_feature)
@@ -1620,19 +1730,24 @@ class LSNetontwerpDialog(QDialog):
             self.iface.actionPan().trigger()
         if draw_layer.id() in QgsProject.instance().mapLayers():
             QgsProject.instance().removeMapLayer(draw_layer.id())
-        self._network_draw_layer = None
-        self._network_draw_processing = False
-        self.network_draw_button.setText("Nieuwe sleuf tekenen")
 
     def _process_drawn_trench(self, feature_id):
         draw_layer = self._network_draw_layer
         if draw_layer is None:
             return
+        if sip.isdeleted(draw_layer):
+            self._clear_network_draw_layer()
+            self._set_network_status("Tekenen geannuleerd: de tekenlaag of het project is gesloten.")
+            return
         try:
             draw_layer.featureAdded.disconnect(self._on_new_trench_feature)
         except (TypeError, RuntimeError):
             pass
-        if not draw_layer.commitChanges():
+        try:
+            committed = draw_layer.commitChanges()
+        except RuntimeError:
+            committed = False
+        if not committed:
             self._set_network_status("De getekende sleuf kon niet worden vastgelegd.", True)
             self._clear_network_draw_layer()
             self.showNormal()
@@ -1663,6 +1778,20 @@ class LSNetontwerpDialog(QDialog):
         self.network_selected_refresh_button.setEnabled(False)
         feedback = InlineProcessingFeedback(self._network_progress_update)
         try:
+            if self._network_drawing_precluster:
+                if not self._is_precluster_work_project():
+                    raise RuntimeError("Het werkproject is gewisseld; de sleuf is niet opgeslagen.")
+                from .workflow import WorkflowRunner
+                layer = WorkflowRunner.save_precluster_trench(
+                    self.prepared_state, valid_features[0].geometry(), draw_layer.crs()
+                )
+                self._refresh_network_layer_choices()
+                self._network_progress_update(100, "Nieuwe sleuf opgeslagen voor clustering.")
+                self._set_network_status(
+                    f"Sleuf opgeslagen. De invoerlaag bevat {layer.featureCount()} nieuwe lijnen "
+                    "die bij clustering aan het kabelnet worden toegevoegd."
+                )
+                return
             layers = {
                 key: self._network_selected_layer(key)
                 for key in self.network_layer_combos
@@ -1698,12 +1827,17 @@ class LSNetontwerpDialog(QDialog):
         finally:
             self._clear_network_draw_layer()
             self.network_draw_button.setEnabled(True)
-            self.network_refresh_button.setEnabled(True)
-            self.network_selected_refresh_button.setEnabled(True)
+            self._update_network_phase()
             if self.iface is not None:
                 self.iface.mapCanvas().refresh()
 
     def run_route_refresh(self, selected_only=False):
+        if self._is_precluster_work_project():
+            self._set_network_status(
+                "Clusterroutes verversen kan zodra de clustering is gemaakt. "
+                "Je nieuwe sleuven worden bij die eerste clustering meegenomen.", True
+            )
+            return
         layers = {
             key: self._network_selected_layer(key)
             for key in self.network_layer_combos
@@ -2943,13 +3077,20 @@ class LSNetontwerpDialog(QDialog):
             value, _ = QFileDialog.getOpenFileName(
                 self, "Kies Excel", start, "Excel (*.xlsx *.xls);;CSV (*.csv)"
             )
-        elif kind == "plan":
+        elif kind in ("plan", "neighborhood"):
             value, _ = QFileDialog.getOpenFileName(
                 self,
-                "Kies plangebied",
+                "Kies buurtgebied" if kind == "neighborhood" else "Kies plangebied",
                 start,
                 "Vectorlaag (*.gpkg *.shp *.geojson *.json)",
             )
+            if value and kind == "neighborhood":
+                from .scope_layout_page import choose_polygon_source
+                try:
+                    value = choose_polygon_source(self, value)
+                except ValueError as exc:
+                    QMessageBox.warning(self, "Buurtgebied", str(exc))
+                    return
         else:
             value = QFileDialog.getExistingDirectory(self, "Kies uitvoermap", start)
         if value:
@@ -3471,6 +3612,8 @@ class LSNetontwerpDialog(QDialog):
             "xml": self.xml_edit.text().strip(),
             "excel": self.excel_edit.text().strip(),
             "plan": "" if self.no_plan.isChecked() else self.plan_edit.text().strip(),
+            "neighborhood": self.neighborhood_edit.text().strip(),
+            "hide_stations_outside_scope": self.scope_page.hide_outside.isChecked(),
             "output": self.output_edit.text().strip(),
             "open_project": self.open_project.isChecked(),
             "design_framework": str(self.framework_combo.currentData() or "3.0"),
@@ -3508,6 +3651,11 @@ class LSNetontwerpDialog(QDialog):
         self.xml_edit.setText(self.settings.value(self.SETTINGS_PREFIX + "xml", ""))
         self.excel_edit.setText(self.settings.value(self.SETTINGS_PREFIX + "excel", ""))
         self.plan_edit.setText(self.settings.value(self.SETTINGS_PREFIX + "plan", ""))
+        self.neighborhood_edit.setText(self.settings.value(self.SETTINGS_PREFIX + "neighborhood", ""))
+        self.scope_page.hide_outside.setChecked(
+            str(self.settings.value(self.SETTINGS_PREFIX + "hide_stations_outside_scope", "false")).lower()
+            in ("true", "1")
+        )
         self.no_plan.setChecked(
             str(self.settings.value(self.SETTINGS_PREFIX + "no_plan", "false")).lower()
             in ("true", "1")
@@ -3531,10 +3679,12 @@ class LSNetontwerpDialog(QDialog):
         self._show_framework_rate_tables()
 
     def _save_settings(self, values):
-        for key in ("xml", "excel", "plan", "output"):
+        for key in ("xml", "excel", "plan", "neighborhood", "output"):
             stored = self.plan_edit.text().strip() if key == "plan" else values[key]
             self.settings.setValue(self.SETTINGS_PREFIX + key, stored)
         self.settings.setValue(self.SETTINGS_PREFIX + "no_plan", self.no_plan.isChecked())
+        self.settings.setValue(self.SETTINGS_PREFIX + "hide_stations_outside_scope",
+                               bool(values.get("hide_stations_outside_scope", False)))
         self.settings.setValue(
             self.SETTINGS_PREFIX + "design_framework",
             str(values.get("design_framework", "3.0")),
@@ -3589,6 +3739,8 @@ class LSNetontwerpDialog(QDialog):
             self.framework_combo.setCurrentIndex(restored_index)
         self._show_framework_rate_tables()
         self.plan_edit.setText(str(state["values"].get("plan", "")))
+        self.neighborhood_edit.setText(str(state["values"].get("neighborhood", "")))
+        self.scope_page.hide_outside.setChecked(bool(state["values"].get("hide_stations_outside_scope", False)))
         self.no_plan.setChecked(not bool(state.get("plan_gpkg")))
         from .clustering_options import CLUSTER_KEYS
         for key in CLUSTER_KEYS:
@@ -3738,6 +3890,13 @@ class LSNetontwerpDialog(QDialog):
         self.schema_link_page.refresh()
         self.page_stack.setCurrentWidget(self.schema_link_page)
         self.setWindowTitle("LS Netontwerp Wizard – voedend station uit LS-schema")
+
+    def show_scope_page(self):
+        if self._active_feedback is not None:
+            return
+        self.scope_page.refresh()
+        self.page_stack.setCurrentWidget(self.scope_page)
+        self.setWindowTitle("LS Netontwerp Wizard – Scope-layout")
 
     def refresh_work_scope(self, target_layer=None):
         """Report layout errors separately from the already saved station links."""
@@ -4354,6 +4513,11 @@ class LSNetontwerpDialog(QDialog):
                 QMessageBox.warning(
                     self, "Bestand ontbreekt", f"Niet gevonden: {values[key]}"
                 )
+                return
+        if values.get("neighborhood"):
+            source_path = values["neighborhood"].split("|", 1)[0]
+            if not Path(source_path).is_file():
+                QMessageBox.warning(self, "Buurtgebied ontbreekt", f"Niet gevonden: {source_path}")
                 return
         self._save_settings(values)
         if self.iface is not None:

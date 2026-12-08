@@ -11,6 +11,33 @@ Zie [de releasebeschrijving](RELEASE_NOTES.md) voor de wijzigingen en validatie.
 Installeer `ls_netontwerp_wizard-1.33.7.zip` via **Plugins beheren en installeren →
 Installeren vanuit ZIP** en herstart QGIS.
 
+## Scope-layout en sleuven voorbereiden
+
+De Scope-layout heeft vóór en na clustering dezelfde basisopmaak. Na de
+ontwerpstroomberekening open je **2e. Scope-layout aanpassen**. Kies **Layout
+bewerken…** voor de QGIS-layouteditor. De aangepaste opmaak wordt opgeslagen bij
+sluiten en opnieuw vastgelegd vóór clustering; eigen teksten, extra items,
+kaartuitsnede, schaal en rotatie worden in het resultaat overgenomen.
+
+Op de scopepagina kun je **Alle stations buiten de scope verbergen** aan- en
+uitzetten. Het filter gebruikt de echte scopepolygoon, houdt stations op de
+grens zichtbaar en werkt ook het stationsoverzicht bij. De bronstations en
+berekeningsinvoer blijven behouden.
+
+Kies een apart **Buurtgebied** bij de oorspronkelijke invoer of later met
+**Laag inladen…** / een bestaande QGIS-vlaklaag op de scopepagina. Een GeoPackage
+met meerdere vlaklagen laat je de gewenste laag kiezen. De buurtgrens wordt
+blauw gestreept getoond, naast de doorgetrokken paarse scopegrens. Dit gebied
+verandert de rekenbegrenzing niet. Kies **Geen buurtgebied** om het weer weg te halen.
+
+**Sleuvenlaag voorbereiden** maakt in het werkproject een bewerkbare GeoPackage-laag
+**Nieuwe sleuven**. Dezelfde functie staat in **5. Sleuven/routes openen** als
+**Sleuvenlaag maken**. Nieuwe sleuven tekenen, verplaatsen en verwijderen kan al
+vóór clustering; open bewerkingen worden vóór de berekening opgeslagen. De
+aanvullende lijnen worden aan het kabelnet toegevoegd, terwijl de originele
+kabelobjecten en hun gegevens behouden blijven. Bestaande clusterroutes verversen
+is beschikbaar zodra er een clusteringresultaat is.
+
 ### Nieuwbouw-VBO en huishoudelijk tot en met 3x40 A
 
 Via **1.3 Nieuwbouw** toegevoegde BAG-verblijfsobjecten bewaren expliciet

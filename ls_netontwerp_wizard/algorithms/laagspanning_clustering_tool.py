@@ -1787,12 +1787,46 @@ verzoek zichtbaar worden.
                 station_colors = json.loads(str(scope_source.customProperty("LSNetontwerp/station_colors", "{}"))) if scope_source is not None else {}
             except (ValueError, TypeError):
                 station_colors = {}
+            try:
+                presentation = json.loads(str(scope_source.customProperty("LSNetontwerp/scope_presentation", "{}"))) if scope_source is not None else {}
+                if not isinstance(presentation, dict):
+                    presentation = {}
+            except (ValueError, TypeError):
+                presentation = {}
+            scope_presentation = {
+                "hide_stations_outside_scope": bool(presentation.get("hide_stations_outside_scope", False)),
+            }
+            template = presentation.get("scope_template")
+            if template:
+                original_template = Path(template)
+                if not original_template.is_file():
+                    raise QgsProcessingException("De bewaarde Scope-opmaak ontbreekt; open het werkproject en sla de Scope-layout opnieuw op.")
+                saved_template = output_dir / "scope_werkopmaak.qpt"
+                if original_template.resolve() != saved_template.resolve():
+                    shutil.copy2(original_template, saved_template)
+                scope_presentation["scope_template"] = saved_template.name
+            neighborhood_uri = presentation.get("neighborhood_uri")
+            if neighborhood_uri:
+                neighborhood = QgsVectorLayer(str(neighborhood_uri), "Buurtgebied", "ogr")
+                if not neighborhood.isValid():
+                    raise QgsProcessingException("Het buurtgebied voor de Scope-layout kan niet worden geopend.")
+                neighborhood_path = output_dir / "scope_buurtgebied_bron.gpkg"
+                source_path = QgsProviderRegistry.instance().decodeUri("ogr", neighborhood.source()).get("path", "")
+                if not source_path or Path(source_path).resolve() != neighborhood_path.resolve():
+                    options = QgsVectorFileWriter.SaveVectorOptions()
+                    options.driverName, options.layerName = "GPKG", "buurtgebied"
+                    error, message, *_ = QgsVectorFileWriter.writeAsVectorFormatV3(
+                        neighborhood, str(neighborhood_path), context.transformContext(), options)
+                    if error != QgsVectorFileWriter.NoError:
+                        raise QgsProcessingException(f"Het buurtgebied kon niet bij het resultaat worden opgeslagen: {message}")
+                scope_presentation["neighborhood_uri"] = f"{neighborhood_path.name}|layername=buurtgebied"
             (output_dir / "scope_invoer.json").write_text(json.dumps({
                 "stations_uri": f"{scope_stations}|layername=stations",
                 "station_field": "Stationsnaa",
                 "station_capacity_field": "Status" if selected_capacity_name else "",
                 "station_capacity_overrides": engine.STATION_CAPACITY_OVERRIDES,
                 "station_colors": station_colors,
+                **scope_presentation,
             }, ensure_ascii=False, indent=2), encoding="utf-8")
             feedback.pushInfo(
                 "QGIS-project met resultaatlagen en OpenStreetMap maken..."

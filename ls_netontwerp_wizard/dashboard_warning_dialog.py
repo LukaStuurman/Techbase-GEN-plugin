@@ -41,7 +41,7 @@ class LSNetontwerpDashboardDialog(_DashboardDialog):
             self.main_page, self.value_page, self.housing_page, self.station_page,
             self.zero_current_page, self.connection_sources_page, self.station_link_page, self.manual_page,
             self.network_page, self.areas_page, self.cluster_management_page,
-            self.schema_link_page,
+            self.schema_link_page, self.scope_page,
         )
         action_sets = (
             (self.value_page, (self.value_run_button,)),
@@ -51,9 +51,10 @@ class LSNetontwerpDashboardDialog(_DashboardDialog):
             (self.connection_sources_page, ()),
             (self.station_link_page, ()),
             (self.schema_link_page, (self.schema_link_page.check_button, self.schema_link_page.apply_button, self.schema_link_page.undo_button)),
+            (self.scope_page, (self.scope_page.fit_button, self.scope_page.apply_button, self.scope_page.open_button)),
             (self.manual_page, (self.manual_run_button,)),
             (self.cluster_management_page, (self.cluster_management_page.check_button, self.cluster_management_page.apply_button, self.cluster_management_page.undo_button, self.cluster_management_page.cancel)),
-            (self.network_page, (self.network_draw_button, self.network_refresh_button, self.network_selected_refresh_button)),
+            (self.network_page, (self.network_create_layer_button, self.network_draw_button, self.network_refresh_button, self.network_selected_refresh_button)),
             (self.areas_page, (self.areas_create_button, self.areas_draw_button)),
         )
         for page, actions in action_sets:

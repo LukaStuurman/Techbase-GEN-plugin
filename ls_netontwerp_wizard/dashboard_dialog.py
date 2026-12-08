@@ -37,8 +37,8 @@ class LSNetontwerpDashboardDialog(_ThemedDashboardDialog):
             if group.title() != "Benodigde invoer":
                 continue
 
-            group.setMinimumHeight(188)
-            group.setMaximumHeight(198)
+            group.setMinimumHeight(0)
+            group.setMaximumHeight(16777215)
             layout = group.layout()
             if layout is not None:
                 layout.setContentsMargins(8, 8, 8, 9)
@@ -49,6 +49,7 @@ class LSNetontwerpDashboardDialog(_ThemedDashboardDialog):
                 self.xml_edit,
                 self.excel_edit,
                 self.plan_edit,
+                self.neighborhood_edit,
                 self.output_edit,
             ):
                 edit.setMinimumHeight(31)

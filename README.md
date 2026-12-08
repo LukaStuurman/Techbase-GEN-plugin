@@ -2,6 +2,28 @@
 
 Ontwikkeling in draft PR #29: [hergebruik, afzonderlijke nieuwe 150Al-richtingen en actuele vrijgavebeperkingen](PLANNED_150AL_VALIDATION.md). De Den Dungen-clustering in deze behoudmodus is nog niet volledig gevalideerd.
 
+## Scope en sleuven vóór clustering
+
+Na **1.1. Ontwerpstroom maken** kun je via **2e. Scope-layout aanpassen** direct
+de Scope openen en bewerken. De vormgeving van de bestaande Scope na clustering
+is ook vóór clustering beschikbaar. Eigen teksten, kaartuitsnede, schaal,
+rotatie en itemposities gaan mee naar het resultaatproject.
+
+Met **Alle stations buiten de scope verbergen** verdwijnen de buitenstations
+uit de kaart en het stationsoverzicht. Uitzetten brengt ze terug. Een afzonderlijk
+**Buurtgebied** kan bij de invoer of later op de scopepagina worden gekozen;
+de doorgetrokken scopegrens en gestreepte buurtgrens blijven herkenbaar gescheiden.
+Het buurtgebied en het stationsfilter zijn instellingen voor de weergave.
+
+Via **Sleuvenlaag voorbereiden** bij clustering of **5. Sleuven/routes openen**
+maak je vóór de berekening de blijvende laag **Nieuwe sleuven**. Teken met de
+plugin of bewerk de laag met QGIS. De clustering neemt de lijnen mee met behoud
+van de oorspronkelijke kabelgegevens.
+
+De bijgeleverde Den Dungen-bestanden en de reproduceerbare echte QGIS-test staan
+in [test bestanden](test%20bestanden) en
+[test_den_dungen_scope_integration.py](ls_netontwerp_wizard/test_den_dungen_scope_integration.py).
+
 ## Laatste versie: 1.33.9
 
 [Download de QGIS-plugin](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/download/v1.33.9/ls_netontwerp_wizard-1.33.9.zip) · [Release](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.9)
