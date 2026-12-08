@@ -10,6 +10,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QCompleter,
 from qgis.core import QgsProcessingFeedback, QgsProject, QgsVariantUtils
 from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsVectorLayer
 from .ui_theme import role
+from .cluster_editing_feedback import ClusterEditingFeedback
 
 
 def searchable(combo):
@@ -132,6 +133,8 @@ class ClusterEditingGuide:
         review_layout.setSizeConstraint(getattr(QLayout,'SizeConstraint',QLayout).SetMinimumSize)
         editor.switch_group.layout().removeWidget(editor.preview_label)
         review_layout.addWidget(editor.preview_label)
+        editor.options_group.layout().removeWidget(editor.auto_reroute)
+        review_layout.addWidget(editor.auto_reroute)
         self.capacity = QLabel()
         self.capacity.setWordWrap(True)
         role(self.capacity,'hint')
@@ -143,6 +146,11 @@ class ClusterEditingGuide:
         # Map instructions and calculation feedback need their own rows in the
         # same card, including when run_task hides and restores the status.
         review_layout.addWidget(editor.status_label)
+        self.issue_feedback = ClusterEditingFeedback(editor)
+        self.issue_feedback.showIssueRequested.connect(editor._show_edit_issue_on_map)
+        self.issue_feedback.overrideRequested.connect(editor._retry_edit_with_overrides)
+        self.issue_feedback.retryRequested.connect(editor._retry_edit_with_rerouting)
+        review_layout.addWidget(self.issue_feedback)
         row = QHBoxLayout()
         self.commit = QPushButton("Verplaatsen")
         role(self.commit, "primary")
@@ -175,8 +183,9 @@ class ClusterEditingGuide:
         self.progress_bar.hide()
         self.progress_label.hide()
         root.insertWidget(review_index, review)
-        for widget in (editor.check_capacity, editor.check_route, editor.block_other, editor.check_shared):
+        for widget in (editor.auto_reroute, editor.check_capacity, editor.check_route, editor.block_other, editor.check_shared):
             widget.toggled.connect(self.refresh_preview)
+        editor.max_route.valueChanged.connect(self.refresh_preview)
         editor.new_cluster_kva.valueChanged.connect(self.refresh_preview)
         editor.new_cluster_name.textChanged.connect(self.refresh_preview)
 
@@ -257,6 +266,9 @@ class ClusterEditingGuide:
         if hasattr(e, "dashboard_manual_cluster_button"):
             e.dashboard_manual_cluster_button.setVisible(e.mode == "prepare" and e.requested_mode != "result")
         e.options_group.setVisible(self.advanced.isChecked())
+        e.auto_reroute.setVisible(e.mode == "result")
+        if e.mode != "result":
+            self.issue_feedback.clear()
         e.enforce_group.setVisible(self.advanced.isChecked() and e.mode == "result" and e._prepared_result_labels_available())
         self.location_changed()
 
@@ -364,6 +376,7 @@ class ClusterEditingGuide:
 
     def refresh_preview(self, *_):
         e = self.editor
+        self._capacity_blocked = False
         source = e._active_connection_layer()
         selected = e._selected_connections()
         selected_before_scope = len(selected)
@@ -463,6 +476,8 @@ class ClusterEditingGuide:
         e.preview_label.setText("<br>".join(lines))
         checks = sum(box.isChecked() for box in (e.check_capacity, e.check_route, e.block_other, e.check_shared))
         self.safety_label.setText("Alle veiligheidscontroles staan aan." if checks == 4 else f"Let op: {4-checks} veiligheidscontrole(s) zijn uitgeschakeld bij Geavanceerd.")
+        if self._capacity_blocked and e.mode == "result":
+            self.commit.setText("Controleer wijziging")
         self.commit.setEnabled(enabled and not self.busy)
         e.create_cluster_button.setEnabled(bool(selected))
         e.apply_button.setEnabled(bool(selected) and len(target) == 1)
@@ -481,6 +496,8 @@ class ClusterEditingGuide:
         if self.scope_error:
             e.preview_label.setText(escape(self.scope_error))
             self.commit.setEnabled(False)
+        if hasattr(e, "guide"):
+            e._invalidate_edit_failure()
 
     def show_capacity(self, projected, capacity, lines, enabled):
         if capacity <= 0:
@@ -490,7 +507,11 @@ class ClusterEditingGuide:
         self.capacity.setText(f"Stationsbenutting na wijziging: {percentage:.1f}%")
         lines.append(f"Belasting na wijziging: {projected:.1f} / {capacity:.1f} A (vrij {capacity-projected:.1f} A).")
         if projected > capacity + 1e-6 and self.editor.check_capacity.isChecked():
+            self._capacity_blocked = True
             lines.append("Dit past niet binnen de stationscapaciteit. Kies minder aansluitingen of een ander station.")
+            if self.editor.mode == "result":
+                lines.append("Controleer de wijziging voor uitleg op de kaart en de mogelijkheid om deze regel bewust te overschrijden.")
+                return enabled
             return False
         return enabled
 
@@ -513,9 +534,31 @@ class ClusterEditingGuide:
         remembered = (source.id(), list(source.selectedFeatureIds()))
         self.failed = False
         self.busy = True
+        self.issue_feedback.clear()
+        e._edit_failure_context = None
+        e._edit_retry_checks.clear()
+        if e.mode == "result":
+            try:
+                from .cluster_management import fingerprint
+                if callback == e.create_new_cluster:
+                    # Location/name preparation changes the proposal itself;
+                    # temporary station insertion happens only after capture.
+                    e._normalize_new_cluster_name()
+                    if e._new_station_geometry is None:
+                        e.auto_station_location()
+                    if e._new_station_geometry is None:
+                        self.busy = False
+                        self.refresh_preview()
+                        return
+                e._edit_attempt_context = (e._edit_context_key(), fingerprint(e.layers))
+            except Exception as exc:
+                e._error(exc)
+                self.busy = False
+                self.refresh_preview()
+                return
         self.feedback = GuideFeedback(self)
         e._active_cluster_feedback = self.feedback
-        groups = (e.selection_group, self.action_group, e.switch_group, e.new_group, e.pre_group, self.preparation_group, e.options_group, e.enforce_group, self.advanced)
+        groups = (e.selection_group, self.action_group, e.switch_group, e.new_group, e.pre_group, self.preparation_group, e.options_group, e.enforce_group, self.advanced, e.auto_reroute, self.issue_feedback)
         for widget in groups:
             widget.setEnabled(False)
         homes = [b for b in e.findChildren(QPushButton) if "Home" in b.text() or b.text() == "Sluiten"]
@@ -541,9 +584,10 @@ class ClusterEditingGuide:
                     e.layers["STATIONS"].removeSelection()
                 self.progress(100, "Gereed. Kies aansluitingen voor de volgende wijziging.")
         except Exception as exc:
-            e._error(str(exc))
+            e._error(exc)
         finally:
             e._active_cluster_feedback = None
+            e._edit_attempt_context = None
             self.busy = False
             e.status_label.setVisible(self.failed or not status_was_hidden)
             self.cancel.hide()

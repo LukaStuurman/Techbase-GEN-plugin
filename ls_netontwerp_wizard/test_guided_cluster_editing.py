@@ -112,7 +112,8 @@ def main():
         guide.target_combo.setCurrentIndex(0);guide.target_combo.setCurrentIndex(guide.target_combo.findData(2))
         assert guide.commit.isEnabled()
         guide.choose_action("merge")
-        assert not guide.commit.isEnabled() and "4 aansluitingen" in editor.preview_label.text() and "120.0 / 80.0" in editor.preview_label.text()
+        assert guide.commit.isEnabled() and guide.commit.text() == "Controleer wijziging"
+        assert "4 aansluitingen" in editor.preview_label.text() and "120.0 / 80.0" in editor.preview_label.text()
         guide.choose_action("move")
         guide.cluster_combo.setCurrentIndex(guide.cluster_combo.findData("S1"));guide.select_cluster.click()
         assert len(points.selectedFeatureIds())==4
@@ -126,6 +127,7 @@ def main():
             return {"VERPLAATST_AANTAL":1,"DOELSTATION":"S2"}
         with patch("ls_netontwerp_wizard.cluster_paint_dialog.processing.run",side_effect=dispatch):guide.commit.click()
         assert captured["CONTROLE_MAX_ONTWERPSTROOM"] and captured["CONTROLE_MAX_KABELLENGTE"] and captured["CONTROLE_ROUTES_ANDERE_CLUSTERS"] and captured["CONTROLE_GEDEELDE_ROUTES_VERTAKKINGEN"]
+        assert captured["SLEUVEN_AUTOMATISCH_AANPASSEN"] and captured["REGELUITZONDERINGEN"] == "[]"
         assert not captured["HELE_BRONCLUSTER_VERWIJDEREN"] and not points.selectedFeatureIds() and not stations.selectedFeatureIds()
         guide.restore_selection.click();assert points.selectedFeatureIds()==[4]
         # Cancellation reaches the worker, leaves the choice intact and
@@ -248,6 +250,18 @@ def main():
         host.close();QgsProject.instance().clear()
     print("GUIDED_CLUSTER_EDITING_TEST_OK (actual Qt dashboard, search, merge totals, safety, progress, real move/new workers, plan-scoped source preparation, 630 kVA, duplicates)",flush=True)
     faulthandler.cancel_dump_traceback_later()
+    # Destroy the real dashboard/editor QObjects while QGIS providers and Qt
+    # are still alive; closing a modeless window alone only hides it.
+    from qgis.PyQt.QtCore import QCoreApplication, QEvent
+    from qgis.PyQt.QtWidgets import QApplication
+    for widget in QApplication.topLevelWidgets():
+        widget.close()
+        widget.deleteLater()
+    deferred = getattr(QEvent, "Type", QEvent).DeferredDelete
+    QCoreApplication.sendPostedEvents(None, deferred)
+    app.processEvents()
+    import gc
+    gc.collect()
     app.exitQgis()
 
 

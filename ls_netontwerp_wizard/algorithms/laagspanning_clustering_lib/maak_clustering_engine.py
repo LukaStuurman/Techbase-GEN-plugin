@@ -38,6 +38,11 @@ from shapely.geometry import LineString, MultiPoint, Point, shape
 from shapely.ops import linemerge, nearest_points, substring, unary_union
 from shapely.strtree import STRtree
 
+try:
+    from .manual_rerouting import ClusterEditError, OVERRIDE_CHECKS, edit_issue, reroute_fixed_assignments, route_overlaps
+except ImportError:
+    from manual_rerouting import ClusterEditError, OVERRIDE_CHECKS, edit_issue, reroute_fixed_assignments, route_overlaps
+
 
 warnings.filterwarnings(
     "ignore",
@@ -2691,8 +2696,29 @@ def build_guided_manual_routes(
     check_shared_routes_and_branches: bool = True,
     previous_point_route_distance: np.ndarray | None = None,
     preserved_station_indices: set[int] | None = None,
+    auto_reroute: bool = True,
+    routing_metadata: dict | None = None,
+    connection_ids: list[int] | None = None,
+    allow_shared_routes: bool = False,
+    maximum_route_m: float | None = None,
 ) -> tuple[list[object], np.ndarray, np.ndarray]:
     """Rebuild fixed routes while strongly preferring existing cable ownership."""
+    if auto_reroute:
+        changed = np.flatnonzero(point_assignment != previous_assignment)
+        affected = {int(target_station_index)}
+        affected.update(int(previous_assignment[index]) for index in changed if previous_assignment[index] >= 0)
+        affected.update(int(point_assignment[index]) for index in changed)
+        return reroute_fixed_assignments(
+            graph, source_nodes, target_nodes, point_assignment,
+            previous_route_geometries, station_names, affected,
+            graph_edge_line=graph_edge_line, merge_linework=merge_linework,
+            previous_assignment=previous_assignment,
+            previous_distances=previous_point_route_distance,
+            connection_ids=connection_ids,
+            allow_shared=allow_shared_routes or (not block_other_cluster_routes and not check_shared_routes_and_branches),
+            metadata=routing_metadata, preserved_indices=preserved_station_indices,
+            max_route_m=maximum_route_m,
+        )
     graph_edges = list(graph.edges)
     edge_lines = [graph_edge_line(graph, first, second) for first, second in graph_edges]
     edge_tree = STRtree(edge_lines)
@@ -3000,6 +3026,11 @@ def build_refreshed_fixed_routes(
     previous_point_route_distance: np.ndarray | None = None,
     preserved_station_indices: set[int] | None = None,
     relocated_station_indices: set[int] | None = None,
+    auto_reroute: bool = True,
+    routing_metadata: dict | None = None,
+    connection_ids: list[int] | None = None,
+    allow_shared_routes: bool = False,
+    maximum_route_m: float | None = None,
 ) -> tuple[list[object], np.ndarray, np.ndarray]:
     """Rebuild every fixed cluster on shortest available exclusive cable paths.
 
@@ -3008,6 +3039,19 @@ def build_refreshed_fixed_routes(
     path. Connection-to-station assignments remain unchanged. When a subset is
     supplied, all other saved routes and their point distances remain intact.
     """
+    if auto_reroute:
+        return reroute_fixed_assignments(
+            graph, source_nodes, target_nodes, point_assignment,
+            previous_route_geometries, station_names,
+            set(range(len(source_nodes))) if refresh_station_indices is None else refresh_station_indices,
+            graph_edge_line=graph_edge_line, merge_linework=merge_linework,
+            previous_distances=previous_point_route_distance,
+            connection_ids=connection_ids,
+            allow_shared=allow_shared_routes or (not block_other_cluster_routes and not check_shared_routes_and_branches),
+            relocated_indices=relocated_station_indices or (),
+            metadata=routing_metadata, preserved_indices=preserved_station_indices,
+            max_route_m=maximum_route_m,
+        )
     graph_edges = list(graph.edges)
     edge_lines = [graph_edge_line(graph, first, second) for first, second in graph_edges]
     edge_tree = STRtree(edge_lines)
@@ -3564,6 +3608,8 @@ def recalculate_manual_assignment(
     preserve_all_routes: bool = False,
     relocated_station_names: set[str] | None = None,
     allow_external_routes: bool | None = None,
+    auto_reroute: bool = True,
+    override_checks: set[str] | None = None,
 ) -> tuple[
     gpd.GeoDataFrame,
     gpd.GeoDataFrame,
@@ -3580,6 +3626,36 @@ def recalculate_manual_assignment(
         check_max_route = legacy_value
         block_other_cluster_routes = legacy_value
         check_shared_routes_and_branches = legacy_value
+    accepted_overrides = {str(value) for value in (override_checks or set())}
+    unknown_overrides = accepted_overrides - OVERRIDE_CHECKS
+    if unknown_overrides:
+        raise ClusterEditError("Onbekende uitzonderingskeuze.", {"issues": [edit_issue(
+            "invalid_override", "Alleen benoemde afwijkingen kunnen bewust worden toegepast.",
+            "Onbekende keuze: " + ", ".join(sorted(unknown_overrides)),
+            "Vernieuw de correctie en kies alleen de getoonde afwijking.",
+        )], "auto_reroute": bool(auto_reroute), "routing_attempts": 0})
+    # Keep older callers compatible, but record every actual deviation. The
+    # former force flag never permits invented station-to-customer straight lines.
+    if not check_station_capacity:
+        accepted_overrides.add("station_capacity")
+    if not check_max_route:
+        accepted_overrides.add("max_route")
+    if not check_shared_routes_and_branches:
+        accepted_overrides.add("cluster_exclaves")
+        if not block_other_cluster_routes:
+            accepted_overrides.add("shared_routes")
+    if force_assignment:
+        accepted_overrides.add("shared_routes")
+    edit_issues = []
+    routing_metadata = {"issues": [], "auto_reroute": bool(auto_reroute), "routing_attempts": 0, "rerouted_clusters": []}
+
+    def diagnostics(issues):
+        return {**routing_metadata, "issues": issues, "auto_reroute": bool(auto_reroute)}
+
+    def reject_unaccepted():
+        blocked = [issue for issue in edit_issues if not issue["can_override"] or issue["override_check"] not in accepted_overrides]
+        if blocked:
+            raise ClusterEditError(" ".join(issue["message"] for issue in blocked[:3]), diagnostics(edit_issues))
     log("Handmatige clustertoedeling voorbereiden...")
     frames = {
         "aansluitingen": connections.copy(),
@@ -3790,15 +3866,18 @@ def recalculate_manual_assignment(
         point_assignment, weights=loads, minlength=station_count
     )
     overload = np.flatnonzero(cluster_loads > capacities + 1e-6)
-    if check_station_capacity and len(overload):
-        details = ", ".join(
-            f"{station_names[index]}: {cluster_loads[index]:.1f} / "
-            f"{capacities[index]:.1f} A"
-            for index in overload
-        )
-        raise RuntimeError(
-            "Handmatige verplaatsing overschrijdt de stationcapaciteit: " + details
-        )
+    connection_ids = connections_rd["__src_fid"].astype(int).tolist()
+    for raw_index in overload:
+        index = int(raw_index)
+        edit_issues.append(edit_issue(
+            "station_capacity", "De ontwerpstroom past binnen de stationcapaciteit.",
+            f"{station_names[index]} krijgt {cluster_loads[index]:.1f} A bij een stationcapaciteit van {capacities[index]:.1f} A.",
+            "Kies een station met voldoende vrije capaciteit, verplaats minder aansluitingen of pas een werkelijk voorziene stationscapaciteit aan. "
+            "Je kunt deze overschrijding ook bewust als afwijking vastleggen.",
+            connection_ids=[connection_ids[point] for point in np.flatnonzero(point_assignment == index)],
+            clusters=[station_names[index]], geometry=stations_rd.iloc[index].geometry,
+            override_check="station_capacity",
+        ))
 
     if float(node_tolerance_m) > 1e-9:
         log("Kabelnet opnieuw knippen en noden...")
@@ -3840,12 +3919,12 @@ def recalculate_manual_assignment(
         if refresh_all_routes
         else "Kabelroutes voor de aangepaste clusters berekenen..."
     )
-    used_forced_direct_routes = False
     preserved_route_indices: set[int] = set()
     previous_route_m = pd.to_numeric(
         connections_rd.get("Route_m", pd.Series(np.zeros(len(connections_rd)))),
         errors="coerce",
     ).fillna(0.0).to_numpy(dtype=float)
+    prior_manual_routes = list(routes_rd.geometry)
     try:
         if preserve_all_routes:
             route_geometries = list(routes_rd.geometry)
@@ -3860,9 +3939,9 @@ def recalculate_manual_assignment(
                     point_assignment,
                     list(routes_rd.geometry),
                     station_names,
-                    block_other_cluster_routes=block_other_cluster_routes,
+                    block_other_cluster_routes=block_other_cluster_routes and "shared_routes" not in accepted_overrides,
                     check_shared_routes_and_branches=(
-                        check_shared_routes_and_branches
+                        check_shared_routes_and_branches and "shared_routes" not in accepted_overrides
                     ),
                     refresh_station_indices=refresh_station_indices,
                     previous_point_route_distance=previous_route_m,
@@ -3872,6 +3951,11 @@ def recalculate_manual_assignment(
                         for name in (relocated_station_names or set())
                         if name in station_index
                     },
+                    auto_reroute=auto_reroute,
+                    routing_metadata=routing_metadata,
+                    connection_ids=connection_ids,
+                    allow_shared_routes="shared_routes" in accepted_overrides,
+                    maximum_route_m=None if "max_route" in accepted_overrides else max_route_m,
                 )
             )
         else:
@@ -3885,79 +3969,53 @@ def recalculate_manual_assignment(
                     station_index[target_cluster],
                     list(routes_rd.geometry),
                     station_names,
-                    block_other_cluster_routes=block_other_cluster_routes,
+                    block_other_cluster_routes=block_other_cluster_routes and "shared_routes" not in accepted_overrides,
                     check_shared_routes_and_branches=(
-                        check_shared_routes_and_branches
+                        check_shared_routes_and_branches and "shared_routes" not in accepted_overrides
                     ),
                     previous_point_route_distance=previous_route_m,
                     preserved_station_indices=preserved_route_indices,
+                    auto_reroute=auto_reroute,
+                    routing_metadata=routing_metadata,
+                    connection_ids=connection_ids,
+                    allow_shared_routes="shared_routes" in accepted_overrides,
+                    maximum_route_m=None if "max_route" in accepted_overrides else max_route_m,
                 )
             )
+    except ClusterEditError as exc:
+        detail = exc.to_dict()
+        detail["issues"] = edit_issues + detail["issues"]
+        detail["auto_reroute"] = bool(auto_reroute)
+        raise ClusterEditError(str(exc), detail) from exc
     except RuntimeError as exc:
-        if force_assignment and not refresh_all_routes:
-            used_forced_direct_routes = True
-            log(
-                "ALLES TOESTAAN: geen volledige kabelroute mogelijk; directe "
-                "correctieroute(s) naar het doelstation worden gebruikt."
-            )
-            existing_route_m = pd.to_numeric(
-                connections_rd.get("Route_m", pd.Series(np.zeros(len(connections_rd)))),
-                errors="coerce",
-            ).fillna(0.0).to_numpy(dtype=float)
-            route_geometries = list(routes_rd.geometry)
-            route_lengths = np.zeros(station_count, dtype=float)
-            point_route_m = existing_route_m.copy()
-            for current_station_index in range(station_count):
-                member_indices = np.flatnonzero(
-                    point_assignment == current_station_index
-                )
-                added_lines = []
-                for point_index in member_indices:
-                    if previous_assignment[point_index] == current_station_index:
-                        continue
-                    direct_line = LineString(
-                        [
-                            station_nodes[current_station_index],
-                            point_nodes[int(point_index)],
-                        ]
-                    )
-                    added_lines.append(direct_line)
-                    point_route_m[int(point_index)] = float(direct_line.length)
-                route_geometries[current_station_index] = merge_linework(
-                    [route_geometries[current_station_index], *added_lines]
-                )
-                route_lengths[current_station_index] = float(
-                    route_geometries[current_station_index].length
-                )
-        else:
-            active_route_checks = []
-            if block_other_cluster_routes:
-                active_route_checks.append(
-                    "de controle op routes door/over andere clusters is actief"
-                )
-            if check_shared_routes_and_branches:
-                active_route_checks.append(
-                    "de controle op gedeelde routes en onvolledige vertakkingen is actief"
-                )
-            check_hint = (
-                " " + "; ".join(active_route_checks).capitalize() + "."
-                if active_route_checks
-                else ""
-            )
-            raise RuntimeError(
-                "De handmatige verplaatsing kan geen geldige kabelroute opbouwen."
-                + check_hint
-                + " "
-                f"Technische melding: {exc}"
-            ) from exc
+        disconnected_points = [index for index in range(len(point_nodes))
+                               if point_assignment[index] != previous_assignment[index]
+                               and not nx.has_path(graph, station_nodes[point_assignment[index]], point_nodes[index])]
+        issue = edit_issue(
+            "network_disconnected" if disconnected_points else "route_recalculation_failed",
+            "Iedere aansluiting houdt een volledige route over werkelijke sleuven.",
+            f"De handmatige verplaatsing kan geen geldige kabelroute opbouwen: {exc}",
+            "Schakel automatisch herrouteren in of herstel de betrokken echte sleuven. Bij een fysiek onderbroken netwerk is 'Toch toepassen' niet beschikbaar.",
+            connection_ids=[connection_ids[index] for index in disconnected_points] if disconnected_points else selected_source_fids,
+            clusters=[target_cluster, *old_clusters],
+            geometry=MultiPoint([point_nodes[index] for index in disconnected_points]) if disconnected_points else stations_rd.iloc[station_index[target_cluster]].geometry,
+        )
+        raise ClusterEditError(issue["message"], diagnostics(edit_issues + [issue])) from exc
+
+    edit_issues.extend(route_overlaps(route_geometries, point_assignment, connection_ids, station_names))
 
     too_long = np.flatnonzero(point_route_m > float(max_route_m) + 1e-6)
-    if check_max_route and len(too_long):
+    if len(too_long):
         longest = float(point_route_m[too_long].max())
-        raise RuntimeError(
-            f"{len(too_long)} aansluiting(en) komen na de verplaatsing boven "
-            f"{max_route_m:.1f} m uit; langste route is {longest:.1f} m."
-        )
+        edit_issues.append(edit_issue(
+            "max_route", "De kabelroute blijft binnen de ingestelde maximale lengte.",
+            f"{len(too_long)} aansluiting(en) komen na de verplaatsing boven {max_route_m:.1f} m uit; langste route is {longest:.1f} m.",
+            "Kies een dichterbij gelegen bereikbaar station of een werkelijk beschikbare kortere sleuf. Je kunt deze lengteoverschrijding bewust als afwijking vastleggen.",
+            connection_ids=[connection_ids[index] for index in too_long],
+            clusters=[station_names[index] for index in sorted(set(point_assignment[too_long]))],
+            geometry=MultiPoint([point_nodes[index] for index in too_long]), override_check="max_route",
+        ))
+    reject_unaccepted()
 
     study_area = (
         explicit_study_area
@@ -3968,36 +4026,55 @@ def recalculate_manual_assignment(
         cluster_polygons = list(areas_rd.geometry)
     else:
         log("Aaneengesloten clustergebieden opnieuw opbouwen...")
-        cluster_polygons, _ = make_cable_based_cluster_polygons(
-            route_geometries,
-            point_xy,
-            np.asarray(point_nodes, dtype=float),
-            point_assignment,
-            station_xy,
-            np.asarray(station_nodes, dtype=float),
-            station_count,
-            study_area_override=study_area,
-            allow_external_routes=allow_external_routes,
-        )
+        try:
+            cluster_polygons, _ = make_cable_based_cluster_polygons(
+                route_geometries,
+                point_xy,
+                np.asarray(point_nodes, dtype=float),
+                point_assignment,
+                station_xy,
+                np.asarray(station_nodes, dtype=float),
+                station_count,
+                study_area_override=study_area,
+                allow_external_routes=allow_external_routes,
+            )
+        except RuntimeError as exc:
+            issue = edit_issue(
+                "area_rebuild_failed", "Clustergebieden blijven geldig en dekken het plangebied.",
+                f"De clustergrenzen konden niet betrouwbaar opnieuw worden gemaakt: {exc}",
+                "Controleer de gemarkeerde routes en gebiedsgrenzen. Deze technische gebiedsfout kan niet worden overruled.",
+                connection_ids=selected_source_fids, clusters=[target_cluster, *old_clusters],
+                geometry=stations_rd.iloc[station_index[target_cluster]].geometry,
+            )
+            raise ClusterEditError(issue["message"], diagnostics(edit_issues + [issue])) from exc
         disconnected = [
             station_names[index]
             for index, polygon in enumerate(cluster_polygons)
             if invalid_disconnected_area(polygon, route_geometries[index], study_area, allow_external_routes)
         ]
-        if check_shared_routes_and_branches and disconnected:
-            raise RuntimeError(
-                "De handmatige herberekening maakt exclaves in: "
-                + ", ".join(disconnected)
-            )
+        if disconnected:
+            edit_issues.append(edit_issue(
+                "cluster_exclaves", "Een clustergebied blijft aaneengesloten met zijn kabelroute.",
+                "De handmatige herberekening maakt exclaves in: " + ", ".join(disconnected),
+                "Verplaats een volledige kabeltak of kies een andere route. Je kunt deze gebiedsafwijking bewust vastleggen; de echte kabelroute blijft behouden.",
+                connection_ids=[connection_ids[index] for index, owner in enumerate(point_assignment) if station_names[owner] in disconnected],
+                clusters=disconnected, geometry=unary_union([cluster_polygons[station_index[name]] for name in disconnected]),
+                override_check="cluster_exclaves",
+            ))
         outside_area = sum(
             float(polygon.difference(study_area.buffer(0.01)).area)
             for polygon in cluster_polygons
         )
 
         if outside_area > 0.01:
-            raise RuntimeError(
-                f"Clustergebieden vallen {outside_area:.2f} m² buiten het plangebied"
+            issue = edit_issue(
+                "area_outside_scope", "Clustergebieden blijven binnen het plangebied.",
+                f"Clustergebieden vallen {outside_area:.2f} m² buiten het plangebied.",
+                "Controleer de scope en clustergrenzen voordat je deze correctie toepast.",
+                clusters=station_names, geometry=unary_union(cluster_polygons).difference(study_area),
             )
+            raise ClusterEditError(issue["message"], diagnostics(edit_issues + [issue]))
+    reject_unaccepted()
 
     point_counts = np.bincount(point_assignment, minlength=station_count)
     max_route = np.asarray(
@@ -4067,7 +4144,14 @@ def recalculate_manual_assignment(
         "target_cluster": target_cluster,
         "old_clusters": old_clusters,
         "removed_source_clusters": old_clusters if remove_source_clusters else [],
-        "used_forced_direct_routes": bool(used_forced_direct_routes),
+        "used_forced_direct_routes": False,
+        "auto_reroute": bool(auto_reroute),
+        "routing_attempts": int(routing_metadata.get("routing_attempts", 0)),
+        "rerouted_clusters": [station_names[index] for index, geometry in enumerate(route_geometries)
+                              if not geometry.equals(prior_manual_routes[index])],
+        "diagnostics": diagnostics(edit_issues),
+        "applied_overrides": sorted({issue["override_check"] for issue in edit_issues
+                                     if issue["override_check"] in accepted_overrides}),
         "maximum_route_m": float(point_route_m.max()) if len(point_route_m) else 0.0,
         "target_load_a": float(cluster_loads[station_index[target_cluster]]),
         "target_capacity_a": float(capacities[station_index[target_cluster]]),

@@ -89,6 +89,22 @@ jobs:
           timeout --kill-after=10s 240s /usr/bin/python3 -u ls_netontwerp_wizard/test_clustering_recovery.py
       - name: Originele stations, kabelgroepen en aftakkingen controleren
         run: python ls_netontwerp_wizard/test_existing_station_retention.py
+      - name: Handmatige wijzigingen, herrouteren en bewuste afwijkingen
+        timeout-minutes: 8
+        env:
+          QT_QPA_PLATFORM: offscreen
+          MPLBACKEND: Agg
+          PROJ_DATA: /usr/share/proj
+          LS_NETONTWERP_THREADS: "2"
+        run: |
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_cluster_auto_rerouting.py
+          timeout --kill-after=10s 180s /usr/bin/python3 -u ls_netontwerp_wizard/test_cluster_editing_workers.py
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_cluster_editing_feedback.py
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_guided_cluster_editing.py
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_cluster_editor_progress.py
+          timeout --kill-after=10s 120s /usr/bin/python3 -u ls_netontwerp_wizard/test_cluster_management.py
+          timeout --kill-after=10s 120s /usr/bin/python3 -u ls_netontwerp_wizard/test_cluster_extensions.py
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_correction_click.py
       - name: Geometrische trace van -00 hoofdroute en -01/-02/-03 aftakkingen
         run: |
           python -m pip install "shapely>=2.0" "networkx>=3" "geopandas>=1.0" "scipy>=1.14"

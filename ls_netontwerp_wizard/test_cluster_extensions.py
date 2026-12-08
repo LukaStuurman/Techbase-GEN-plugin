@@ -156,6 +156,19 @@ def main():
         dialog.show_home_page()
         dialog.show()
         app.processEvents()
+        # Advanced cluster actions have been collapsed behind this real
+        # dashboard checkbox since before v1.33.11. Exercise the user path
+        # instead of assuming every advanced button is initially visible.
+        advanced = dialog.cluster_advanced_toggle
+        assert advanced.isVisible() and advanced.isEnabled()
+        assert not advanced.isChecked()
+        for prefix in ('4e.', '4f.', '4g.', '4h.'):
+            matches = [b for b in dialog._dashboard_widget.findChildren(QPushButton) if b.text().startswith(prefix)]
+            assert len(matches) == 1, (prefix, len(matches))
+            assert not matches[0].isVisible()
+        advanced.click()
+        app.processEvents()
+        assert advanced.isChecked()
         capture = Path(sys.argv[sys.argv.index('--captures') + 1]) if '--captures' in sys.argv else None
         if capture:
             capture.mkdir(parents=True, exist_ok=True)
@@ -195,7 +208,8 @@ def main():
         page.queue_capacity()
         assert '579.7' in page.preview.text(), page.preview.text()
         page.execute(True)
-        assert 'akkoord' in page.status.text(), page.status.text()
+        assert 'Voorstel gecontroleerd' in page.status.text(), page.status.text()
+        assert not page.edit_feedback.diagnostics.get('issues'), page.edit_feedback.diagnostics
         assert fingerprint(layers) == snapshot
         page.execute(False)
         assert page.queue.count() == 0, page.status.text()

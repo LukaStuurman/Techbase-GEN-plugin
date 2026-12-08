@@ -708,6 +708,7 @@ class LSNetontwerpDialog(QDialog):
         root.addWidget(explanation)
 
         selection_group = QGroupBox("Kaartselectie")
+        self.manual_selection_group = selection_group
         selection_layout = QHBoxLayout(selection_group)
         self.manual_selection_label = QLabel("Selectie nog niet gecontroleerd")
         self.manual_selection_label.setWordWrap(True)
@@ -718,7 +719,11 @@ class LSNetontwerpDialog(QDialog):
         root.addWidget(selection_group)
 
         normal_group = QGroupBox("Normale modus")
+        self.manual_normal_group = normal_group
         normal_layout = QVBoxLayout(normal_group)
+        self.manual_auto_reroute = QCheckBox("Sleuven en routes automatisch aanpassen")
+        self.manual_auto_reroute.setChecked(True)
+        normal_layout.addWidget(self.manual_auto_reroute)
         self.manual_remove_cluster = QCheckBox(
             "Hele broncluster samenvoegen en verwijderen"
         )
@@ -765,7 +770,11 @@ class LSNetontwerpDialog(QDialog):
         safety_group = QGroupBox("Veiligheidscontroles")
         safety_form = QFormLayout(safety_group)
         self.manual_allow_all = QCheckBox(
-            "ALLES TOESTAAN (alle vier controles uitschakelen)"
+            "Bewuste afwijkingen op alle vier ontwerpregels toestaan"
+        )
+        self.manual_allow_all.setToolTip(
+            "Sta afwijkingen van capaciteit, lengte, gedeelde routes en gebiedssamenhang toe. "
+            "Een ontbrekende netwerkverbinding blijft een blokkade. Afwijkingen worden vastgelegd."
         )
         self.manual_allow_all.setStyleSheet(
             "QCheckBox { color: #b54800; font-weight: 700; }"
@@ -844,6 +853,15 @@ class LSNetontwerpDialog(QDialog):
         )
         self.manual_status_label.setWordWrap(True)
         root.addWidget(self.manual_status_label)
+        from .cluster_editing_feedback import ClusterEditingFeedback
+        self.manual_issue_feedback = ClusterEditingFeedback(page)
+        self.manual_issue_feedback.showIssueRequested.connect(self._show_manual_issue_on_map)
+        self.manual_issue_feedback.overrideRequested.connect(self._retry_manual_with_overrides)
+        self.manual_issue_feedback.retryRequested.connect(self._retry_manual_with_rerouting)
+        self._manual_override_checks = set()
+        self._manual_retry_checks = set()
+        self._manual_failure_signature = None
+        root.addWidget(self.manual_issue_feedback)
 
         buttons = QHBoxLayout()
         buttons.addStretch(1)
@@ -1968,6 +1986,9 @@ class LSNetontwerpDialog(QDialog):
 
     def _show_classic_manual_page(self, unrestricted=False):
         self._refresh_manual_layer_choices()
+        self._manual_failure_signature = None
+        self._manual_override_checks.clear()
+        self._manual_retry_checks.clear()
         self.manual_allow_all.setChecked(bool(unrestricted))
         if not unrestricted:
             for checkbox in self.manual_safety_checks.values():
@@ -1976,6 +1997,10 @@ class LSNetontwerpDialog(QDialog):
             self.manual_node_tolerance.setValue(0.0)
         self.manual_advanced_toggle.setChecked(bool(unrestricted))
         self._refresh_manual_selection_status()
+        from .cluster_editing_feedback import load_project_diagnostics
+        self.manual_issue_feedback.set_diagnostics(
+            load_project_diagnostics(self._manual_edit_layers()), applied=True
+        )
         self.page_stack.setCurrentWidget(self.manual_page)
         self.setWindowTitle("LS Netontwerp Wizard – handmatige clustercorrectie")
         self.resize(1120, 650 if not self.manual_advanced_toggle.isChecked() else 820)
@@ -4363,6 +4388,8 @@ class LSNetontwerpDialog(QDialog):
 
     def run_manual_correction(self):
         """Run the correction without opening QGIS' Processing dialog."""
+        if getattr(self, "_active_feedback", None) is not None:
+            return
         self._refresh_manual_selection_status()
         layers = {
             key: self._manual_selected_layer(key)
@@ -4416,6 +4443,8 @@ class LSNetontwerpDialog(QDialog):
             "PLANGEBIED": layers["PLANGEBIED"],
             "HELE_BRONCLUSTER_VERWIJDEREN": self.manual_remove_cluster.isChecked(),
             "ALLES_TOESTAAN": allow_all,
+            "SLEUVEN_AUTOMATISCH_AANPASSEN": self.manual_auto_reroute.isChecked(),
+            "REGELUITZONDERINGEN": json.dumps(sorted(self._manual_override_checks)),
             "MAX_ROUTE_M": self.manual_max_route.value(),
             "KNOOP_TOLERANTIE_M": self.manual_node_tolerance.value(),
             "BACKUPMAP": backup_folder,
@@ -4433,25 +4462,52 @@ class LSNetontwerpDialog(QDialog):
         self._set_manual_status("Handmatige correctie wordt berekend…")
         feedback = InlineProcessingFeedback(self._manual_progress_update)
         self._active_feedback = feedback
+        self.manual_issue_feedback.clear()
+        self._manual_failure_signature = None
+        controls = (self.manual_normal_group, self.manual_selection_group,
+                    self.manual_advanced_container, self.manual_advanced_toggle,
+                    self.manual_issue_feedback)
+        for control in controls:
+            control.setEnabled(False)
         try:
+            proposal_signature = self._manual_edit_signature(layers)
             result = processing.run(
                 "lsnetontwerp:handmatige_clustercorrectie_selectie",
                 parameters,
                 feedback=feedback,
             )
         except Exception as exc:
-            self._manual_progress_update(
-                self.manual_progress_bar.value(), f"Correctie mislukt: {exc}"
-            )
-            self._set_manual_status(f"Correctie mislukt: {exc}", True)
+            from .cluster_editing_feedback import parse_diagnostics
+            diagnostics = parse_diagnostics(exc)
+            if diagnostics.get("issues"):
+                self._manual_failure_signature = proposal_signature
+                self._manual_retry_checks = set(self._manual_override_checks)
+                self.manual_issue_feedback.set_diagnostics(
+                    diagnostics, can_retry=not self.manual_auto_reroute.isChecked()
+                )
+                message = "Correctie niet toegepast. Bekijk de regel, locatie en herstelactie hieronder."
+            else:
+                message = f"Correctie mislukt: {exc}"
+            self._manual_progress_update(self.manual_progress_bar.value(), message)
+            self._set_manual_status(message, True)
         else:
+            from .cluster_editing_feedback import parse_diagnostics, save_project_diagnostics
+            summary = parse_diagnostics(result)
+            self.manual_issue_feedback.set_diagnostics(save_project_diagnostics(layers, summary), applied=True)
+            self._manual_retry_checks.clear()
             self._manual_progress_update(100, "Correctie volledig verwerkt.")
             moved = int(result.get("VERPLAATST_AANTAL", 0))
             station = result.get("DOELSTATION", "het doelstation")
             self._set_manual_status(
                 f"Gereed: {moved} aansluiting(en) verplaatst naar {station}. "
                 "Gebieden, routes en statistieken zijn bijgewerkt."
+                + (" Toegepast met bewuste afwijkingen; zie de regeluitleg hieronder."
+                   if summary.get("applied_overrides") else "")
+                + (" Let op: " + " ".join(map(str, summary["post_commit_warnings"]))
+                   if summary.get("post_commit_warnings") else "")
             )
+            if summary.get("applied_overrides") or summary.get("post_commit_warnings"):
+                self.manual_status_label.setStyleSheet("color:#8a5200; font-weight:700;")
             if self.iface is not None:
                 self.iface.mapCanvas().refresh()
         finally:
@@ -4459,7 +4515,69 @@ class LSNetontwerpDialog(QDialog):
             self.manual_cancel_button.setVisible(False)
             self.manual_run_button.setEnabled(True)
             self.manual_home_button.setEnabled(True)
+            for control in controls:
+                control.setEnabled(True)
             self._refresh_manual_selection_status()
+
+    def _manual_edit_layers(self):
+        return {key: self._manual_selected_layer(key) for key in self.manual_layer_combos}
+
+    def _manual_edit_signature(self, layers=None):
+        from .cluster_management import fingerprint
+        layers = self._manual_edit_layers() if layers is None else layers
+        return (fingerprint(layers),
+                tuple(sorted(layers["AANSLUITINGEN"].selectedFeatureIds())),
+                tuple(sorted(layers["STATIONS"].selectedFeatureIds())),
+                self.manual_auto_reroute.isChecked(), self.manual_remove_cluster.isChecked(),
+                self.manual_allow_all.isChecked(), self.manual_max_route.value(),
+                self.manual_node_tolerance.value(),
+                tuple((name, box.isChecked()) for name, box in sorted(self.manual_safety_checks.items())))
+
+    def _show_manual_issue_on_map(self, issue):
+        from .cluster_editing_feedback import show_issue_on_map
+        try:
+            shown = show_issue_on_map(self.iface, self._manual_edit_layers(), issue)
+        except Exception as exc:
+            self._set_manual_status(f"De probleemlocatie kon niet worden getoond: {exc}", True)
+            return
+        if not shown:
+            self._set_manual_status("Deze probleemlocatie is niet beschikbaar op de kaart. Zie de locatie en herstelactie in de regeluitleg.", True)
+
+    def _retry_manual_with_overrides(self, checks):
+        if getattr(self, "_active_feedback", None) is not None or not checks or self._manual_failure_signature is None:
+            return
+        try:
+            signature = self._manual_edit_signature()
+        except Exception:
+            signature = None
+        if signature != self._manual_failure_signature:
+            self._manual_failure_signature = None
+            self.manual_issue_feedback.clear()
+            self._set_manual_status("De selectie, instellingen of het netwerk zijn gewijzigd. Controleer de correctie opnieuw.", True)
+            return
+        from .cluster_editing_feedback import confirm_overrides
+        approved = confirm_overrides(self, self.manual_issue_feedback.diagnostics)
+        if approved is None:
+            return
+        try:
+            current_signature = self._manual_edit_signature()
+        except Exception:
+            current_signature = None
+        if current_signature != signature or self._manual_failure_signature != signature:
+            self._manual_failure_signature = None
+            self.manual_issue_feedback.clear()
+            self._set_manual_status("De selectie, instellingen of het netwerk zijn tijdens de bevestiging gewijzigd. Controleer de correctie opnieuw.", True)
+            return
+        self._manual_override_checks = self._manual_retry_checks | set(approved)
+        try:
+            self.run_manual_correction()
+        finally:
+            self._manual_override_checks = set()
+
+    def _retry_manual_with_rerouting(self):
+        if getattr(self, "_active_feedback", None) is None:
+            self.manual_auto_reroute.setChecked(True)
+            self.run_manual_correction()
 
     def _cancel_progress(self):
         self._progress_cancel_requested = True

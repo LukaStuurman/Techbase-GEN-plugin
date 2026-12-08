@@ -2,16 +2,21 @@
 import hashlib
 import json
 import sys
-import traceback
 from pathlib import Path
 
 
-def calculate(engine, frames, operations, maximum_route, preview=False, rules=None):
+def calculate(engine, frames, operations, maximum_route, preview=False, rules=None,
+              auto_reroute=True, override_checks=None):
     import networkx as nx
     import numpy as np
     from scipy.spatial import cKDTree
 
     import copy
+    try:
+        from .handmatige_correctie_runner import checked_overrides
+    except ImportError:
+        from handmatige_correctie_runner import checked_overrides
+    override_checks = checked_overrides(override_checks)
     rules = copy.deepcopy(rules or {})
     frames = dict(frames)
     if not np.isfinite(maximum_route) or maximum_route <= 0:
@@ -65,6 +70,7 @@ def calculate(engine, frames, operations, maximum_route, preview=False, rules=No
             plan_layer=frames.get("plan"), refresh_all_routes=True,
             refresh_cluster_names=names, preserve_all_routes=preserve,
             defer_area_rebuild=True,
+            auto_reroute=auto_reroute, override_checks=override_checks,
         )
         if not preserve and result[5].get("preserved_route_clusters"):
             raise ValueError("Geen volledige nieuwe route mogelijk voor: " +
@@ -103,6 +109,7 @@ def calculate(engine, frames, operations, maximum_route, preview=False, rules=No
             target_station_source_fid=int(row.iloc[0]["__src_fid"]),
             max_route_m=maximum_route, node_tolerance_m=0.0,
             plan_layer=frames.get("plan"), defer_area_rebuild=True,
+            auto_reroute=auto_reroute, override_checks=override_checks,
         )
         state = list(result[:5])
         moved_ids.update(changing.__src_fid.astype(int))
@@ -162,8 +169,9 @@ def calculate(engine, frames, operations, maximum_route, preview=False, rules=No
             if name == source:
                 continue
             node = nodes[int(tree.query([station.geometry.x, station.geometry.y])[1])]
-            distances[name] = nx.single_source_dijkstra_path_length(graph, node, cutoff=maximum_route, weight="weight")
+            distances[name] = nx.single_source_dijkstra_path_length(graph, node, weight="weight")
         attempts = [0]
+        failures = []
 
         def search(index):
             nonlocal state
@@ -171,18 +179,17 @@ def calculate(engine, frames, operations, maximum_route, preview=False, rules=No
                 return True
             ids = groups[index]
             points = state[0].loc[state[0].__src_fid.isin(ids)]
-            load = float(points.Ontwerp_A.sum())
             point_nodes = [nodes[int(tree.query([p.x, p.y])[1])] for p in points.geometry]
             candidates = []
             for _, station in state[1].iterrows():
                 name = str(station.Cluster)
                 if name == source:
                     continue
-                existing_load = float(state[0].loc[state[0].Cluster.astype(str) == name, "Ontwerp_A"].sum())
-                if existing_load + load > float(station.KVA) / .23 / 3 + 1e-6:
-                    continue
                 lengths = [distances[name].get(node, float("inf")) for node in point_nodes]
-                if max(lengths, default=0) <= maximum_route:
+                # The engine diagnoses capacity/length for each real candidate,
+                # including explicitly accepted exceptions. A geometric gap
+                # never becomes a candidate via a synthetic direct connection.
+                if all(np.isfinite(length) for length in lengths):
                     candidates.append((sum(lengths), name))
             for _, target in sorted(candidates)[:8]:
                 attempts[0] += 1
@@ -190,19 +197,36 @@ def calculate(engine, frames, operations, maximum_route, preview=False, rules=No
                     return False
                 before = state
                 previous_moved = set(moved_ids)
+                previous_summary_count = len(route_summaries)
                 try:
                     move(ids, target)
                     if search(index + 1):
                         return True
-                except (RuntimeError, ValueError):
-                    pass
+                except (RuntimeError, ValueError) as exc:
+                    if getattr(exc, "diagnostics", None):
+                        failures.append(exc.diagnostics)
                 state = before
                 moved_ids.clear()
                 moved_ids.update(previous_moved)
+                del route_summaries[previous_summary_count:]
             return False
 
         if not search(0):
-            raise ValueError(f"Geen geldige herverdeling gevonden voor {source}. Kies een doelstation of pas eerst kabeltakken aan; het ontwerp is niet gewijzigd.")
+            message = f"Geen geldige herverdeling gevonden voor {source}. Kies een doelstation of pas eerst kabeltakken aan; het ontwerp is niet gewijzigd."
+            if failures:
+                issues = []
+                seen = set()
+                for failure in failures:
+                    for issue in failure.get("issues", []):
+                        key = json.dumps(issue, ensure_ascii=False, sort_keys=True)
+                        if key not in seen:
+                            seen.add(key)
+                            issues.append(issue)
+                raise engine.ClusterEditError(message, {
+                    "issues": issues, "auto_reroute": bool(auto_reroute),
+                    "routing_attempts": sum(int(item.get("routing_attempts", 0)) for item in failures),
+                })
+            raise ValueError(message)
 
     engine.build_network = cached_build
     try:
@@ -392,6 +416,7 @@ def calculate(engine, frames, operations, maximum_route, preview=False, rules=No
                     plan_layer=frames.get("plan"), refresh_all_routes=True,
                     refresh_cluster_names={source}, defer_area_rebuild=True,
                     relocated_station_names={source},
+                    auto_reroute=auto_reroute, override_checks=override_checks,
                 )
                 if source in result[5].get("preserved_route_clusters", []):
                     raise ValueError(
@@ -451,12 +476,30 @@ def calculate(engine, frames, operations, maximum_route, preview=False, rules=No
                 max_route_m=maximum_route, node_tolerance_m=0.0,
                 plan_layer=frames.get("plan"), refresh_all_routes=True,
                 preserve_all_routes=True,
+                auto_reroute=auto_reroute, override_checks=override_checks,
             )
             state = list(result[:5])
+            route_summaries.append(result[5])
             validate_areas()
         elif not len(state[1]) and len(state[0]):
             raise ValueError("Er blijven aansluitingen zonder station over.")
+        issues, seen = [], set()
+        for summary in route_summaries:
+            for issue in summary.get("diagnostics", {}).get("issues", []):
+                key = json.dumps(issue, ensure_ascii=False, sort_keys=True)
+                if key not in seen:
+                    seen.add(key)
+                    issues.append(issue)
+        applied_overrides = sorted({check for summary in route_summaries
+                                    for check in summary.get("applied_overrides", [])})
+        routing_attempts = sum(int(summary.get("routing_attempts", 0)) for summary in route_summaries)
+        diagnostics = {"issues": issues, "auto_reroute": bool(auto_reroute),
+                       "routing_attempts": routing_attempts, "applied_overrides": applied_overrides}
         return state, {"moved_count": len(moved_ids), "removed_source_clusters": retired,
+                       "diagnostics": diagnostics, "applied_overrides": applied_overrides,
+                       "auto_reroute": bool(auto_reroute), "routing_attempts": routing_attempts,
+                       "rerouted_clusters": sorted({name for summary in route_summaries for name in summary.get("rerouted_clusters", [])}),
+                       "used_forced_direct_routes": False,
                        "station_rules": rules, "preview": preview,
                        "relocated_stations": relocated,
                        "created_stations": created, "capacity_changed": capacity_changed,
@@ -465,6 +508,32 @@ def calculate(engine, frames, operations, maximum_route, preview=False, rules=No
                        "maximum_route_m": float(state[0].Route_m.max()) if len(state[0]) else 0,
                        "target_cluster": "meerdere stations",
                        "station_overview": [{"cluster": str(row.Cluster), "load": float(state[0].loc[state[0].Cluster.astype(str)==str(row.Cluster),"Ontwerp_A"].sum()), "capacity": float(row.KVA)/.23/3} for _,row in state[1].iterrows()]}
+    except Exception as exc:
+        if not isinstance(getattr(exc, "diagnostics", None), dict):
+            current = locals().get("operation", {})
+            names = {str(current.get(key)) for key in ("source", "target", "station", "name") if current.get(key)}
+            ids, geometry_wkt = [], ""
+            try:
+                ids = [int(value) for value in current.get("point_ids", [])]
+                selected = frames["connections"].loc[frames["connections"].__src_fid.isin(ids)]
+                if not len(selected) and names:
+                    selected = frames["stations"].loc[frames["stations"].Cluster.astype(str).isin(names)]
+                if len(selected):
+                    geometry_wkt = selected.to_crs(engine.CRS_RD).geometry.unary_union.wkt
+            except Exception:
+                # Invalid source fields/CRS can themselves be the cause. Never
+                # replace the original explanation while trying to locate it.
+                pass
+            exc.diagnostics = {"issues": [{
+                "code": "batch_operation", "rule": "Wijziging uitvoeren",
+                "message": str(exc), "location": (", ".join(sorted(names)) or "De klaargezette wijziging"),
+                "remedy": "Herstel de genoemde oorzaak, pas de wachtrij aan en controleer opnieuw.",
+                "connection_ids": ids, "clusters": sorted(names),
+                "geometry_wkt": geometry_wkt, "crs": "EPSG:28992",
+                "can_override": False,
+            }], "auto_reroute": bool(auto_reroute), "routing_attempts": 0}
+        exc.diagnostics.setdefault("operation_index", locals().get("index", 0))
+        raise
     finally:
         engine.build_network = original_build
 
@@ -475,17 +544,20 @@ def main(path):
     engine.log = lambda text: print(text, flush=True)
     frames = {name: engine.gpd.read_file(spec["path"], layer=spec["layer"]) for name, spec in config["inputs"].items()}
     preview = config.get("preview", False)
-    state, summary = calculate(engine, frames, config["operations"], config["max_route_m"], preview, config.get("station_rules"))
+    state, summary = calculate(engine, frames, config["operations"], config["max_route_m"], preview, config.get("station_rules"),
+                               auto_reroute=bool(config.get("auto_reroute", True)),
+                               override_checks=config.get("override_checks"))
     if not preview:
         engine.write_manual_cluster_snapshot(Path(config["backup_path"]), *(frames[n] for n in ("connections", "stations", "areas", "routes", "cables")), frames.get("plan"))
         engine.write_manual_cluster_snapshot(Path(config["result_path"]), *state, frames.get("plan"))
     Path(config["summary_path"]).write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("Voorstel gecontroleerd." if preview else "Alle wijzigingen berekend; gebieden Ã©Ã©n keer opgebouwd.", flush=True)
+    print("Voorstel gecontroleerd." if preview else "Alle wijzigingen berekend; gebieden één keer opgebouwd.", flush=True)
 
 
 if __name__ == "__main__":
     try:
         main(sys.argv[1])
-    except Exception:
-        traceback.print_exc()
+    except Exception as exc:
+        from handmatige_correctie_runner import write_worker_error
+        write_worker_error(exc, sys.argv[1])
         sys.exit(1)

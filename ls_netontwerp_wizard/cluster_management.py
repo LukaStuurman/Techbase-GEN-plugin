@@ -2,13 +2,14 @@
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QGroupBox, QLabel,
     QPushButton, QComboBox, QDoubleSpinBox, QListWidget, QListWidgetItem,
-    QTableWidget, QTableWidgetItem, QAbstractItemView, QLineEdit,
+    QTableWidget, QTableWidgetItem, QAbstractItemView, QLineEdit, QCheckBox,
 )
 from qgis.core import (QgsProject, QgsProcessingFeedback, QgsCoordinateTransform,
                        QgsFeatureRequest, QgsGeometry, QgsPointXY)
@@ -16,6 +17,11 @@ from qgis.gui import QgsMapTool
 
 from .batch_editing import run_batch, apply_snapshot, station_rules, save_station_rules
 from .station_policy import show_retired_stations
+from .cluster_editing_feedback import (
+    ClusterEditingFeedback, confirm_overrides, load_project_diagnostics,
+    parse_diagnostics, read_project_diagnostics_state, restore_project_diagnostics,
+    save_project_diagnostics, show_issue_on_map,
+)
 
 ROLE = Qt.ItemDataRole.UserRole if hasattr(Qt, "ItemDataRole") else Qt.UserRole
 LEFT_BUTTON = Qt.MouseButton.LeftButton if hasattr(Qt, "MouseButton") else Qt.LeftButton
@@ -49,7 +55,7 @@ def layer_source(layer):
     if layer is None:
         return None
     parts = layer.source().split("|")
-    return str(Path(parts[0]).resolve()).casefold()+"|"+"|".join(parts[1:])
+    return os.path.normcase(str(Path(parts[0]).resolve()))+"|"+"|".join(parts[1:])
 
 
 def fingerprint(layers):
@@ -74,6 +80,10 @@ class ClusterManagementPage(QWidget):
         self.signature = None
         self.rules_signature = None
         self.feedback = None
+        self._reviewed_overrides = set()
+        self._review_signature = None
+        self._diagnostic_signature = None
+        self._last_preview = True
         self._location_tool = None
         self._previous_map_tool = None
         self._relocation_station = None
@@ -111,6 +121,10 @@ class ClusterManagementPage(QWidget):
         self.maximum_route.setValue(float((host.prepared_state or {}).get("values", {}).get("max_route", 850)))
         self.maximum_route.setSuffix(" m")
         form.addRow("Maximale kabelroute", self.maximum_route)
+        self.auto_reroute = QCheckBox("Sleuven en kabelroutes automatisch aanpassen")
+        self.auto_reroute.setChecked(True)
+        self.auto_reroute.setToolTip("Zoek voor de gewijzigde clusters opnieuw passende routes over het bestaande sleuvennet.")
+        form.addRow(self.auto_reroute)
         self.exclusion_radius = QDoubleSpinBox()
         self.exclusion_radius.setRange(1, 500)
         self.exclusion_radius.setValue(20)
@@ -246,6 +260,13 @@ class ClusterManagementPage(QWidget):
         self.preview = QLabel("Capaciteit en routes worden gecontroleerd vóór het ontwerp wordt aangepast.")
         self.preview.setWordWrap(True)
         layout.addWidget(self.preview)
+        self.edit_feedback = ClusterEditingFeedback(self)
+        self.edit_feedback.showIssueRequested.connect(self.show_problem)
+        self.edit_feedback.overrideRequested.connect(self.apply_with_exceptions)
+        self.edit_feedback.retryRequested.connect(self.retry_with_routes)
+        layout.addWidget(self.edit_feedback)
+        self.maximum_route.valueChanged.connect(self._invalidate_review)
+        self.auto_reroute.toggled.connect(self._invalidate_review)
         row = QHBoxLayout()
         self.check_button = self._button(row, "Voorstel controleren", lambda: self.execute(True))
         self.apply_button = self._button(row, "Alles toepassen", lambda: self.execute(False))
@@ -269,6 +290,49 @@ class ClusterManagementPage(QWidget):
 
     def operations(self):
         return [self.queue.item(index).data(ROLE) for index in range(self.queue.count())]
+
+    def _request_signature(self):
+        return json.dumps({"operations": self.operations(), "maximum_route": self.maximum_route.value(),
+                           "auto_reroute": self.auto_reroute.isChecked(),
+                           "design": fingerprint(self.layers), "rules": station_rules()},
+                          ensure_ascii=False, sort_keys=True)
+
+    def _invalidate_review(self, *_):
+        self._reviewed_overrides.clear()
+        self._review_signature = self._diagnostic_signature = None
+        self.edit_feedback.set_diagnostics(load_project_diagnostics(self.layers), applied=True)
+
+    def show_problem(self, issue):
+        try:
+            if not show_issue_on_map(self.host.iface, self.layers, issue):
+                raise ValueError("De probleemlocatie is niet beschikbaar in de huidige kaart.")
+            self.status.setText("De probleemlocatie is op de kaart gemarkeerd; de selectie voor je wijziging is behouden.")
+            self.host.showMinimized()
+        except Exception as exc:
+            self.status.setText(str(exc))
+
+    def apply_with_exceptions(self, _checks=None):
+        try:
+            self._ready()
+            reviewed_signature = self._diagnostic_signature
+            if reviewed_signature != self._request_signature():
+                self._invalidate_review()
+                raise ValueError("Het voorstel is veranderd. Controleer het opnieuw voordat je een uitzondering kiest.")
+            checks = confirm_overrides(self, self.edit_feedback.diagnostics)
+            if checks is None:
+                return
+            if reviewed_signature != self._diagnostic_signature or reviewed_signature != self._request_signature():
+                self._invalidate_review()
+                raise ValueError("Het voorstel is tijdens de bevestiging veranderd. Controleer het opnieuw voordat je een uitzondering kiest.")
+            self._reviewed_overrides.update(checks)
+            self._review_signature = reviewed_signature
+            self.execute(self._last_preview)
+        except Exception as exc:
+            self.status.setText(str(exc))
+
+    def retry_with_routes(self):
+        self.auto_reroute.setChecked(True)
+        self.execute(self._last_preview)
 
     def refresh(self, *_args):
         from .algorithms.handmatige_cluster_correctie_tool import HandmatigeClusterCorrectieAlgorithm
@@ -307,6 +371,7 @@ class ClusterManagementPage(QWidget):
             self.target.setCurrentIndex(index)
         self.table.resizeColumnsToContents()
         self.preview_capacity()
+        self._invalidate_review()
 
     def _station_row(self, *values):
         row = self.table.rowCount()
@@ -344,6 +409,7 @@ class ClusterManagementPage(QWidget):
         item = QListWidgetItem(label)
         item.setData(ROLE, operation)
         self.queue.addItem(item)
+        self._invalidate_review()
         self.preview_capacity()
         self.status.setText(f"{self.queue.count()} wijziging(en) klaar; het ontwerp is nog niet aangepast.")
 
@@ -658,6 +724,7 @@ class ClusterManagementPage(QWidget):
 
     def clear_queue(self):
         self.queue.clear()
+        self._invalidate_review()
         self.signature = self.rules_signature = None
         self._creation_candidate = self._relocation_candidate = None
         self.queue_location_button.setEnabled(False)
@@ -739,6 +806,7 @@ class ClusterManagementPage(QWidget):
             index = self.queue.count()-1
         if index >= 0:
             self.queue.takeItem(index)
+            self._invalidate_review()
         if not self.queue.count():
             self.signature = None
             self.rules_signature = None
@@ -751,6 +819,7 @@ class ClusterManagementPage(QWidget):
             item = self.queue.takeItem(index)
             self.queue.insertItem(other, item)
             self.queue.setCurrentRow(other)
+            self._invalidate_review()
             self.preview_capacity()
 
     def preview_capacity(self):
@@ -806,22 +875,61 @@ class ClusterManagementPage(QWidget):
             folder = str(Path(self.layers["connections"].source().split("|", 1)[0]).parent)
         return Path(folder) / "handmatige_correcties"
 
+    def _finish_applied_change(self):
+        """Presentation/save failures do not turn an applied transaction into a rejection."""
+        project = QgsProject.instance()
+        warnings = []
+        try:
+            from .algorithms.handmatige_cluster_correctie_tool import HandmatigeClusterCorrectieAlgorithm
+            HandmatigeClusterCorrectieAlgorithm._refresh_project_layout_after_correction(
+                self.layers["connections"], self.layers["stations"], self.layers["areas"], self.layers["routes"])
+            for layer in project.mapLayers().values():
+                if layer.customProperty("LSNetontwerp/simplified_cluster_areas", False) and str(layer.customProperty("LSNetontwerp/areas_base_uri", "")) == self.layers["areas"].source():
+                    node = project.layerTreeRoot().findLayer(layer.id())
+                    if node is not None:
+                        node.setItemVisibilityChecked(False)
+            original_node = project.layerTreeRoot().findLayer(self.layers["areas"].id())
+            if original_node is not None:
+                original_node.setItemVisibilityChecked(True)
+        except Exception as exc:
+            warnings.append("Ververs de kaartopmaak en layout opnieuw: " + str(exc))
+        try:
+            self.refresh()
+        except Exception as exc:
+            warnings.append("Ververs de stationslijst opnieuw: " + str(exc))
+        if project.fileName():
+            try:
+                if not project.write():
+                    raise OSError("QGIS kon het projectbestand niet schrijven")
+            except Exception as exc:
+                warnings.append("Sla het QGIS-project opnieuw op om undo en bewuste afwijkingen te bewaren: " + str(exc))
+        return warnings
+
     def execute(self, preview):
         if self.feedback is not None:
             return
         buttons = []
+        request_signature = None
+        design_applied = False
         try:
             self._ready()
             operations = self.operations()
             if not operations:
                 raise ValueError("De wachtrij is leeg.")
+            request_signature = self._request_signature()
+            if request_signature != self._review_signature:
+                self._reviewed_overrides.clear()
+            self._review_signature = request_signature
+            self._last_preview = bool(preview)
             rules_before = station_rules()
+            diagnostics_before = read_project_diagnostics_state()
             self.feedback = QgsProcessingFeedback()
             buttons = [(button, button.isEnabled()) for button in self.findChildren(QPushButton)]
             for button, _ in buttons:
                 button.setEnabled(False)
             self.target.setEnabled(False)
             self.maximum_route.setEnabled(False)
+            self.auto_reroute.setEnabled(False)
             self.exclusion_radius.setEnabled(False)
             self.table.setEnabled(False)
             self.queue.setEnabled(False)
@@ -829,15 +937,26 @@ class ClusterManagementPage(QWidget):
                 widget.setEnabled(False)
             self.cancel.setEnabled(True)
             self.status.setText("Voorstel en kabelroutes worden gecontroleerd…" if preview else "Alle wijzigingen worden gezamenlijk berekend…")
-            summary, backup, result = run_batch(self.layers, operations, self.directory(), self.maximum_route.value(), preview, self.feedback, rules_before)
+            summary, backup, result = run_batch(
+                self.layers, operations, self.directory(), self.maximum_route.value(), preview,
+                self.feedback, rules_before, auto_reroute=self.auto_reroute.isChecked(),
+                override_checks=self._reviewed_overrides,
+            )
+            diagnostics = parse_diagnostics(summary)
+            has_exceptions = bool(diagnostics.get("issues") or summary.get("applied_overrides"))
             if preview:
+                self._diagnostic_signature = request_signature
+                if not diagnostics.get("issues"):
+                    diagnostics["history"] = load_project_diagnostics(self.layers).get("history", [])
+                self.edit_feedback.set_diagnostics(diagnostics, preview=has_exceptions)
                 moved = summary.get("relocated_stations", [])
                 description = (
                     f" Nieuw station verplaatst: {', '.join(moved)}."
                     if moved else ""
                 )
                 self.status.setText(
-                    f"Capaciteit en routes akkoord: {summary['moved_count']} aansluiting(en), "
+                    ("Voorstel met bewuste afwijkingen gecontroleerd: " if has_exceptions else "Voorstel gecontroleerd: ")
+                    + f"{summary['moved_count']} aansluiting(en), "
                     f"{len(summary['removed_source_clusters'])} station(s) laten vervallen."
                     f"{description} Langste route: {summary['maximum_route_m']:.1f} m. "
                     f"Ontwerpstroom gewijzigd: {summary.get('current_changed_count', 0)} aansluiting(en). "
@@ -845,51 +964,52 @@ class ClusterManagementPage(QWidget):
                     "Gebiedscontrole volgt bij toepassen; het ontwerp is nog ongewijzigd."
                 )
             else:
+                design_applied = True
                 try:
                     save_station_rules(summary["station_rules"])
                     show_retired_stations(summary["station_rules"], self.directory())
+                    save_project_diagnostics(self.layers, summary)
                 except Exception:
                     apply_snapshot(self.layers, backup)
+                    design_applied = False
                     save_station_rules(rules_before)
                     show_retired_stations(rules_before, self.directory())
+                    restore_project_diagnostics(diagnostics_before)
                     raise
                 undo = {"backup": backup, "rules": rules_before,
                         "rules_after": summary["station_rules"],
+                        "diagnostics": diagnostics_before,
+                        "diagnostics_after": read_project_diagnostics_state(),
                         "sources": {key: layer_source(layer) for key, layer in self.layers.items()},
                         "after": fingerprint(self.layers)}
                 project = QgsProject.instance()
                 project.writeEntry("LSNetontwerp", "batch_undo", json.dumps(undo, ensure_ascii=False))
-                from .algorithms.handmatige_cluster_correctie_tool import HandmatigeClusterCorrectieAlgorithm
-                HandmatigeClusterCorrectieAlgorithm._refresh_project_layout_after_correction(self.layers["connections"], self.layers["stations"], self.layers["areas"], self.layers["routes"])
-                for layer in project.mapLayers().values():
-                    if layer.customProperty("LSNetontwerp/simplified_cluster_areas", False) and str(layer.customProperty("LSNetontwerp/areas_base_uri", "")) == self.layers["areas"].source():
-                        node = project.layerTreeRoot().findLayer(layer.id())
-                        if node is not None:
-                            node.setItemVisibilityChecked(False)
-                original_node = project.layerTreeRoot().findLayer(self.layers["areas"].id())
-                if original_node is not None:
-                    original_node.setItemVisibilityChecked(True)
                 self.queue.clear()
                 self.signature = None
                 self.rules_signature = None
-                self.refresh()
-                if project.fileName():
-                    project.write()
+                self._invalidate_review()
+                warnings = self._finish_applied_change()
                 moved = summary.get("relocated_stations", [])
                 description = (
                     f" Nieuw station verplaatst: {', '.join(moved)}."
                     if moved else ""
                 )
                 self.status.setText(
-                    f"Gereed: {summary['moved_count']} aansluiting(en) bijgewerkt; "
+                    ("Toegepast met bewuste afwijkingen: " if has_exceptions else "Gereed: ")
+                    + f"{summary['moved_count']} aansluiting(en) bijgewerkt; "
                     f"{len(summary['removed_source_clusters'])} station(s) vervallen."
                     f"{description} Routes en gebieden bijgewerkt. "
                     f"Ontwerpstroom gewijzigd: {summary.get('current_changed_count', 0)} aansluiting(en). "
                     f"Nieuw: {len(summary.get('created_stations', []))}; capaciteit gewijzigd: {len(summary.get('capacity_changed', []))}; routes ververst: {len(summary.get('refreshed_stations', []))}. "
                     "De toepassing kan ongedaan gemaakt worden."
+                    + (" Let op: " + " ".join(warnings) if warnings else "")
                 )
         except Exception as exc:
-            self.status.setText(str(exc))
+            self.status.setText(("De wijzigingen zijn toegepast, maar de afronding is niet voltooid: " if design_applied else "") + str(exc))
+            diagnostics = parse_diagnostics(exc)
+            self._diagnostic_signature = request_signature if diagnostics.get("issues") else None
+            if diagnostics.get("issues"):
+                self.edit_feedback.set_diagnostics(diagnostics, can_retry=not self.auto_reroute.isChecked())
         finally:
             if self.feedback is not None:
                 self.feedback = None
@@ -897,6 +1017,7 @@ class ClusterManagementPage(QWidget):
                     button.setEnabled(enabled)
                 self.target.setEnabled(True)
                 self.maximum_route.setEnabled(True)
+                self.auto_reroute.setEnabled(True)
                 self.exclusion_radius.setEnabled(True)
                 self.table.setEnabled(True)
                 self.queue.setEnabled(True)
@@ -907,6 +1028,7 @@ class ClusterManagementPage(QWidget):
                 self.host.iface.mapCanvas().refresh()
 
     def undo(self):
+        design_restored = False
         try:
             if self.queue.count():
                 raise ValueError("Verwijder eerst de nog niet toegepaste wijzigingen uit de wachtrij.")
@@ -917,23 +1039,24 @@ class ClusterManagementPage(QWidget):
             record = json.loads(record)
             if "rules_after" in record and record["rules_after"] != station_rules():
                 raise ValueError("De stationskeuzes zijn sinds de toepassing veranderd. Undo zou latere keuzes overschrijven.")
+            if "diagnostics_after" in record and record["diagnostics_after"] != read_project_diagnostics_state():
+                raise ValueError("Er zijn daarna andere bewuste afwijkingen vastgelegd. Undo zou die latere keuzes overschrijven.")
             if record["after"] != fingerprint(self.layers):
                 raise ValueError("Het ontwerp is sinds de toepassing veranderd. Terugzetten zou latere wijzigingen overschrijven.")
             if record["sources"] != {key: layer_source(layer) for key, layer in self.layers.items()}:
                 raise ValueError("Open het project waarin de toepassing is uitgevoerd.")
             apply_snapshot(self.layers, record["backup"])
+            design_restored = True
             save_station_rules(record["rules"])
             show_retired_stations(record["rules"], self.directory())
+            restore_project_diagnostics(record.get("diagnostics", ""))
             project = QgsProject.instance()
             project.writeEntry("LSNetontwerp", "batch_undo", "")
-            from .algorithms.handmatige_cluster_correctie_tool import HandmatigeClusterCorrectieAlgorithm
-            HandmatigeClusterCorrectieAlgorithm._refresh_project_layout_after_correction(self.layers["connections"], self.layers["stations"], self.layers["areas"], self.layers["routes"])
-            self.refresh()
-            if project.fileName():
-                project.write()
-            self.status.setText("De laatste toepassing is ongedaan gemaakt, inclusief stations, routes, gebieden en stationskeuzes.")
+            warnings = self._finish_applied_change()
+            self.status.setText("De laatste toepassing is ongedaan gemaakt, inclusief stations, routes, gebieden en stationskeuzes."
+                                + (" Let op: " + " ".join(warnings) if warnings else ""))
         except Exception as exc:
-            self.status.setText(str(exc))
+            self.status.setText(("De bronlagen zijn teruggezet, maar de afronding van undo is niet voltooid: " if design_restored else "") + str(exc))
 
     def stop(self):
         self._leave_location_mode(False)
