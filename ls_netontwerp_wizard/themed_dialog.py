@@ -113,12 +113,9 @@ class LSNetontwerpDashboardDialog(LSNetontwerpDialog):
             if group.title() != "Benodigde invoer":
                 continue
 
-            # Vier padvelden plus de optie 'Zonder plangebied' hebben bewust
-            # voldoende verticale ruimte. Een te lage maximumhoogte liet Qt de
-            # rijen samenpersen, waardoor velden dun werden en Kiezen-knoppen
-            # visueel over elkaar heen konden vallen.
-            group.setMinimumHeight(188)
-            group.setMaximumHeight(198)
+            # The separate neighborhood input needs a naturally growing form.
+            group.setMinimumHeight(0)
+            group.setMaximumHeight(16777215)
             layout = group.layout()
             if layout is not None:
                 layout.setContentsMargins(8, 8, 8, 9)
@@ -128,6 +125,7 @@ class LSNetontwerpDashboardDialog(LSNetontwerpDialog):
                 self.xml_edit,
                 self.excel_edit,
                 self.plan_edit,
+                self.neighborhood_edit,
                 self.output_edit,
             ):
                 edit.setMinimumHeight(31)
@@ -361,13 +359,20 @@ class LSNetontwerpDashboardDialog(LSNetontwerpDialog):
                     target=self.edit_zero_current_button,
                     secondary=True,
                 ),
+                self._dashboard_button(
+                    "2e. Scope-layout aanpassen", 2, target=self.scope_button, secondary=True,
+                ),
             ],
         )
         step3 = self._make_step_card(
             3,
             "Clustering maken",
-            "Kies automatisch clusteren of deel aansluitingen vooraf volledig handmatig in.",
+            "Bereid zo nodig nieuwe sleuven voor. Kies daarna automatische of handmatige clustering.",
             [
+                self._dashboard_button(
+                    "Sleuvenlaag voorbereiden", 3, callback=self.prepare_precluster_trenches,
+                    secondary=True,
+                ),
                 self._dashboard_button(
                     "3a. Automatische clustering maken",
                     3,
@@ -468,7 +473,7 @@ class LSNetontwerpDashboardDialog(LSNetontwerpDialog):
         step5 = self._make_step_card(
             5,
             "Sleuven & routes",
-            "Teken of node sleuven en vernieuw geselecteerde of alle clusterroutes.",
+            "Maak al vóór clustering nieuwe sleuven. Vernieuw na clustering de clusterroutes.",
             [
                 self._dashboard_button(
                     "5. Sleuven/routes openen", 5, target=self.network_button
@@ -592,6 +597,7 @@ class LSNetontwerpDashboardDialog(LSNetontwerpDialog):
             self.housing_page,
             self.station_page,
             self.zero_current_page,
+            self.scope_page,
         ):
             page.setStyleSheet(self._page_style(2))
         self.manual_page.setStyleSheet(self._page_style(4))

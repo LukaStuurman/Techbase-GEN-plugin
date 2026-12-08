@@ -19,6 +19,7 @@ from qgis.core import (
     QgsCategorizedSymbolRenderer,
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
+    QgsDefaultValue,
     QgsFillSymbol,
     QgsFeature,
     QgsFeatureRequest,
@@ -32,6 +33,7 @@ from qgis.core import (
     QgsProcessingFeedback,
     QgsProject,
     QgsRasterLayer,
+    QgsReadWriteContext,
     QgsRectangle,
     QgsReferencedRectangle,
     QgsRendererCategory,
@@ -43,6 +45,7 @@ from qgis.core import (
     QgsVectorDataProvider,
     QgsTextBufferSettings,
     QgsTextFormat,
+    QgsWkbTypes,
 )
 
 from .station_name_csv import load_station_name_lookup, normalize_asset_id
@@ -168,23 +171,29 @@ class WorkflowRunner:
         result.mkdir()
         return result
 
-    def _write_plan(self, input_path, output_path):
-        layer = QgsVectorLayer(str(input_path), "plangebied", "ogr")
+    def _write_polygon(self, source, output_path, layer_name, label):
+        """Persist an independent polygon input, including a drawn memory layer."""
+        layer = source if isinstance(source, QgsVectorLayer) else QgsVectorLayer(str(source), label, "ogr")
         if not layer.isValid():
             raise QgsProcessingException(
-                f"Het plangebied kon niet worden geopend: {input_path}"
+                f"{label} kon niet worden geopend: {source}"
             )
+        if layer.geometryType() != QgsWkbTypes.PolygonGeometry:
+            raise QgsProcessingException(f"{label} moet een polygoonlaag zijn.")
         if layer.crs().isValid() is False:
-            fallback = QgsCoordinateReferenceSystem(self.v["plan_source_crs"])
+            fallback = QgsCoordinateReferenceSystem(self.v.get("plan_source_crs", "EPSG:28992"))
             if not fallback.isValid():
                 raise QgsProcessingException(
-                    "Het plangebied heeft geen CRS en de Advanced bron-CRS is ongeldig"
+                    f"{label} heeft geen CRS en de Advanced bron-CRS is ongeldig"
                 )
+            # A memory input belongs to the project; do not change its CRS as
+            # a side effect of making a presentation copy.
+            layer = layer.clone()
             layer.setCrs(fallback)
         target_crs = QgsCoordinateReferenceSystem("EPSG:28992")
         options = QgsVectorFileWriter.SaveVectorOptions()
         options.driverName = "GPKG"
-        options.layerName = "plangebied"
+        options.layerName = layer_name
         options.actionOnExistingFile = QgsVectorFileWriter.CreateOrOverwriteFile
         writer = QgsVectorFileWriter.create(
             str(output_path),
@@ -197,7 +206,7 @@ class WorkflowRunner:
         if writer is None or writer.hasError() != QgsVectorFileWriter.NoError:
             message = writer.errorMessage() if writer is not None else "geen writer"
             raise QgsProcessingException(
-                f"Plangebied schrijven mislukt: {message}"
+                f"{label} schrijven mislukt: {message}"
             )
         coordinate_transform = None
         if layer.crs() != target_crs:
@@ -205,6 +214,8 @@ class WorkflowRunner:
                 layer.crs(), target_crs, QgsProject.instance()
             )
         for source_feature in layer.getFeatures():
+            if not source_feature.hasGeometry() or source_feature.geometry().isEmpty():
+                continue
             output_feature = QgsFeature(source_feature)
             if coordinate_transform is not None and source_feature.hasGeometry():
                 geometry = QgsGeometry(source_feature.geometry())
@@ -214,14 +225,20 @@ class WorkflowRunner:
                 message = writer.errorMessage() or "feature kon niet worden geschreven"
                 del writer
                 raise QgsProcessingException(
-                    f"Plangebied schrijven mislukt: {message}"
+                    f"{label} schrijven mislukt: {message}"
                 )
         del writer
-        uri = self._layer(output_path, "plangebied")
-        result_layer = QgsVectorLayer(uri, "plangebied", "ogr")
+        uri = self._layer(output_path, layer_name)
+        result_layer = QgsVectorLayer(uri, label, "ogr")
         if not result_layer.isValid() or result_layer.featureCount() == 0:
-            raise QgsProcessingException("Het geconverteerde plangebied is leeg")
+            raise QgsProcessingException(f"Het geconverteerde {label.lower()} is leeg")
         return result_layer, uri
+
+    def _write_plan(self, input_path, output_path):
+        return self._write_polygon(input_path, output_path, "plangebied", "Plangebied")
+
+    def _write_neighborhood(self, source, output_path):
+        return self._write_polygon(source, output_path, "buurtgebied", "Buurtgebied")
 
     def _validate_layer(self, uri, label):
         layer = QgsVectorLayer(uri, label, "ogr")
@@ -365,6 +382,72 @@ class WorkflowRunner:
         layer.setScaleBasedVisibility(False)
         layer.setCustomProperty("LSNetontwerp/plan_layer", True)
         layer.triggerRepaint()
+
+    @staticmethod
+    def _style_neighborhood_area(layer):
+        """Keep the presentation-only neighbourhood distinct from the scope."""
+        layer.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple({
+            "style": "no", "color": "255,255,255,0",
+            "outline_style": "dash", "outline_color": "0,135,180,255",
+            "outline_width": "0.7",
+        })))
+        layer.setOpacity(1.0)
+        layer.setScaleBasedVisibility(False)
+        layer.setCustomProperty("LSNetontwerp/neighborhood_layer", True)
+        layer.triggerRepaint()
+
+    @staticmethod
+    def set_scope_neighborhood(state, source, *, save=True):
+        """Copy a file/project polygon layer for Scope, or remove that overlay.
+
+        The copy is independent of the calculation's ``plan_gpkg``.  A memory
+        layer is therefore safe to select and remains usable after reopening
+        the project or removing its original input.
+        """
+        project = QgsProject.instance()
+        previous_uri = str(state.get("neighborhood_uri", ""))
+        previous = WorkflowRunner._project_layer_by_source(previous_uri) if previous_uri else None
+        values = state.setdefault("values", {})
+        if source is None or (isinstance(source, str) and not source.strip()):
+            state["neighborhood_uri"] = ""
+            values["neighborhood"] = ""
+            if previous is not None:
+                project.removeMapLayer(previous.id())
+            if save:
+                WorkflowRunner._write_state(state)
+            return None
+        source_uri = source.source() if isinstance(source, QgsVectorLayer) else str(source)
+        if previous_uri and source_uri == previous_uri:
+            if previous is None:
+                previous = QgsVectorLayer(previous_uri, "Buurtgebied", "ogr")
+                if not previous.isValid():
+                    raise QgsProcessingException("Het opgeslagen buurtgebied kon niet worden geopend.")
+                WorkflowRunner._style_neighborhood_area(previous)
+                project.addMapLayer(previous)
+            state["neighborhood_uri"] = previous_uri
+            values["neighborhood"] = previous_uri
+            if save:
+                WorkflowRunner._write_state(state)
+            return previous
+
+        output = Path(state["result_dir"]) / "02_buurtgebied.gpkg"
+        output.parent.mkdir(parents=True, exist_ok=True)
+        # Never overwrite an open GeoPackage (particularly on Windows).
+        if output.exists():
+            output = output.with_name("02_buurtgebied_" + datetime.now().strftime("%Y%m%d_%H%M%S_%f") + ".gpkg")
+        runner = WorkflowRunner(values, lambda *_: None)
+        layer, uri = runner._write_neighborhood(source, output)
+        layer.setName("Buurtgebied")
+        layer.setCustomProperty("LSNetontwerp/workflow_layer", True)
+        runner._style_neighborhood_area(layer)
+        project.addMapLayer(layer)
+        state["neighborhood_uri"] = uri
+        values["neighborhood"] = uri
+        if previous is not None and previous.id() != layer.id():
+            project.removeMapLayer(previous.id())
+        if save:
+            WorkflowRunner._write_state(state)
+        return layer
 
     @staticmethod
     def _style_woningtypes(layer, field_name):
@@ -730,6 +813,157 @@ class WorkflowRunner:
         return project_path
 
     @staticmethod
+    def ensure_precluster_trenches(state, *, save=True):
+        """Return the persistent, editable extra trench input before clustering.
+
+        Original cable geometry and its asset/group metadata remain untouched.
+        The existing clustering input merge consumes this layer, including any
+        routes changed or removed with ordinary QGIS editing tools.
+        """
+        if not state or not state.get("result_dir"):
+            raise QgsProcessingException("Bereken eerst de ontwerpstroom om een sleuvenlaag te maken.")
+        project = QgsProject.instance()
+        uri = str(state.get("repair_trenches", ""))
+        layer = WorkflowRunner._project_layer_by_source(uri) if uri else None
+        if layer is None and uri:
+            layer = QgsVectorLayer(uri, "Nieuwe sleuven", "ogr")
+            if not layer.isValid() or layer.geometryType() != QgsWkbTypes.LineGeometry:
+                raise QgsProcessingException("De opgeslagen sleuvenlaag kan niet worden geopend als lijnlaag.")
+            project.addMapLayer(layer)
+        if layer is None:
+            folder = Path(state["result_dir"]) / "04_sleuven"
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / "nieuwe_sleuven.gpkg"
+            if path.exists():
+                # Recover an already created layer even when an older state
+                # file was restored.  Existing drawings must never be erased.
+                layer = QgsVectorLayer(str(path) + "|layername=nieuwe_sleuven", "Nieuwe sleuven", "ogr")
+                if not layer.isValid() or layer.geometryType() != QgsWkbTypes.LineGeometry:
+                    raise QgsProcessingException("De bestaande sleuvenlaag kan niet worden hersteld.")
+            else:
+                crs = project.crs()
+                if not crs.isValid():
+                    crs = QgsCoordinateReferenceSystem("EPSG:28992")
+                memory = QgsVectorLayer("MultiLineString", "Nieuwe sleuven", "memory")
+                memory.setCrs(crs)
+                memory.dataProvider().addAttributes([
+                    QgsField("Functie", QVariant.String),
+                    QgsField("Opmerking", QVariant.String),
+                ])
+                memory.updateFields()
+                options = QgsVectorFileWriter.SaveVectorOptions()
+                options.driverName, options.layerName = "GPKG", "nieuwe_sleuven"
+                result = QgsVectorFileWriter.writeAsVectorFormatV3(memory, str(path), project.transformContext(), options)
+                if result[0] != QgsVectorFileWriter.NoError:
+                    raise QgsProcessingException("Sleuvenlaag maken mislukt: " + str(result[1]))
+                layer = QgsVectorLayer(str(path) + "|layername=nieuwe_sleuven", "Nieuwe sleuven", "ogr")
+                if not layer.isValid():
+                    raise QgsProcessingException("De nieuwe sleuvenlaag kon niet worden geopend.")
+            project.addMapLayer(layer)
+            uri = layer.source()
+        if not layer.isValid() or layer.geometryType() != QgsWkbTypes.LineGeometry:
+            raise QgsProcessingException("De sleuvenlaag moet een geldige lijnlaag zijn.")
+        if not layer.crs().isValid():
+            raise QgsProcessingException("De sleuvenlaag heeft geen geldig coördinatenstelsel.")
+        if not layer.customProperty("LSNetontwerp/precluster_trenches", False):
+            layer.setName("Nieuwe sleuven")
+            layer.setRenderer(QgsSingleSymbolRenderer(QgsLineSymbol.createSimple({
+                "line_color": "220,95,0,255", "line_width": "0.7", "line_style": "dash",
+            })))
+            layer.setScaleBasedVisibility(False)
+            layer.setCustomProperty("LSNetontwerp/precluster_trenches", True)
+            layer.setCustomProperty("LSNetontwerp/workflow_layer", True)
+            function_index = layer.fields().lookupField("Functie")
+            if function_index >= 0:
+                layer.setDefaultValueDefinition(function_index, QgsDefaultValue("'LS'"))
+        state["repair_trenches"] = uri or layer.source()
+        if save:
+            WorkflowRunner._write_state(state)
+        return layer
+
+    @staticmethod
+    def _commit_precluster_trenches(state):
+        uri = state.get("repair_trenches", "")
+        if not uri:
+            return None
+        layer = WorkflowRunner.ensure_precluster_trenches(state, save=False)
+        if layer.isEditable() and not layer.commitChanges():
+            raise QgsProcessingException(
+                "Open bewerkingen in de sleuvenlaag konden niet worden opgeslagen: "
+                + "; ".join(layer.commitErrors())
+            )
+        for feature in layer.getFeatures():
+            geometry = feature.geometry()
+            if geometry.isEmpty() or geometry.type() != QgsWkbTypes.LineGeometry or geometry.length() <= 1e-8:
+                raise QgsProcessingException("De sleuvenlaag bevat een lege of ongeldige lijn; herstel die voor clustering.")
+        return layer
+
+    @staticmethod
+    def save_precluster_trench(state, geometry, crs=None):
+        """Persist one drawn route; the later cluster run performs the noding."""
+        shape = QgsGeometry(geometry)
+        if shape.isEmpty() or shape.type() != QgsWkbTypes.LineGeometry or shape.length() <= 1e-8:
+            raise QgsProcessingException("Teken een sleuf met minimaal twee verschillende punten.")
+        layer = WorkflowRunner.ensure_precluster_trenches(state, save=False)
+        source_crs = QgsCoordinateReferenceSystem(crs) if crs is not None else layer.crs()
+        if not source_crs.isValid():
+            raise QgsProcessingException("De getekende sleuf heeft geen geldig coördinatenstelsel.")
+        if source_crs != layer.crs():
+            shape.transform(QgsCoordinateTransform(source_crs, layer.crs(), QgsProject.instance()))
+        if QgsWkbTypes.isMultiType(layer.wkbType()):
+            shape.convertToMultiType()
+            parts = [shape]
+        else:
+            parts = shape.asGeometryCollection() if shape.isMultipart() else [shape]
+        WorkflowRunner._commit_precluster_trenches(state)
+        features = []
+        for part in parts:
+            feature = QgsFeature(layer.fields())
+            feature.setGeometry(part)
+            if layer.fields().lookupField("Functie") >= 0:
+                feature["Functie"] = "LS"
+            features.append(feature)
+        if not layer.startEditing():
+            raise QgsProcessingException("Bewerken van de sleuvenlaag kon niet starten.")
+        try:
+            if not layer.addFeatures(features) or not layer.commitChanges():
+                raise QgsProcessingException("De getekende sleuf kon niet worden opgeslagen.")
+        except Exception:
+            layer.rollBack()
+            raise
+        layer.updateExtents()
+        layer.triggerRepaint()
+        WorkflowRunner._write_state(state)
+        return layer
+
+    @staticmethod
+    def _save_scope_presentation(state, points):
+        """Pass the user's live layout and display choices into the final project."""
+        values = state["values"]
+        scope = QgsProject.instance().layoutManager().layoutByName("Scope")
+        template = state.get("scope_template", "")
+        hide_outside = bool(values.get("hide_stations_outside_scope", False))
+        neighborhood_uri = state.get("neighborhood_uri", "")
+        if scope is not None:
+            if not template:
+                template = str(Path(state["result_dir"]) / "04_scope" / "scope.qpt")
+            Path(template).parent.mkdir(parents=True, exist_ok=True)
+            if not scope.saveAsTemplate(str(template), QgsReadWriteContext()):
+                raise QgsProcessingException("De aangepaste Scope-layout kon niet worden opgeslagen vóór clustering.")
+            hide_outside = str(scope.customProperty(
+                "LSNetontwerp/hide_stations_outside_scope", hide_outside
+            )).lower() in ("true", "1")
+            neighborhood_uri = str(scope.customProperty("LSNetontwerp/neighborhood_uri", neighborhood_uri) or "")
+            state["scope_template"] = str(template)
+        presentation = {
+            "hide_stations_outside_scope": hide_outside,
+            "neighborhood_uri": neighborhood_uri,
+            "scope_template": str(template),
+        }
+        points.setCustomProperty("LSNetontwerp/scope_presentation", json.dumps(presentation, ensure_ascii=False))
+        return presentation
+
+    @staticmethod
     def _write_state(state):
         state_file = Path(state["result_dir"]) / "ls_netontwerp_workflow.json"
         state["state_file"] = str(state_file)
@@ -778,12 +1012,27 @@ class WorkflowRunner:
                     project.addMapLayer(plan, False)
             if plan.isValid():
                 loaded["plangebied"] = plan
+        requested_neighborhood = values.get("neighborhood", state.get("neighborhood_uri", ""))
+        if isinstance(requested_neighborhood, QgsVectorLayer) or str(requested_neighborhood or "") != state.get("neighborhood_uri", ""):
+            WorkflowRunner.set_scope_neighborhood(state, requested_neighborhood, save=False)
+        neighborhood_uri = state.get("neighborhood_uri", "")
+        if neighborhood_uri:
+            neighborhood = WorkflowRunner._project_layer_by_source(neighborhood_uri)
+            if neighborhood is None:
+                neighborhood = QgsVectorLayer(neighborhood_uri, "Buurtgebied", "ogr")
+                if neighborhood.isValid():
+                    WorkflowRunner._style_neighborhood_area(neighborhood)
+                    project.addMapLayer(neighborhood)
+            if not neighborhood.isValid():
+                raise QgsProcessingException("Het buurtgebied voor Scope kan niet worden geopend.")
+            loaded["buurtgebied"] = neighborhood
         try:
             colors = json.loads(str(points.customProperty("LSNetontwerp/station_colors", "{}")))
         except (TypeError, ValueError):
             colors = {}
         output_dir = Path(state["result_dir"]) / "04_scope"
         output_dir.mkdir(parents=True, exist_ok=True)
+        state["scope_template"] = str(output_dir / "scope.qpt")
         rules_json, has_rules = project.readEntry("LSNetontwerp", "station_rules", "{}")
         try:
             rules = json.loads(rules_json) if has_rules else state.get("station_rules", {})
@@ -798,12 +1047,14 @@ class WorkflowRunner:
             "current_field": values.get("field_design_current", "Hoogste Trafo"),
             "station_colors": colors if isinstance(colors, dict) else {},
             "only_plan": bool(values.get("only_plan", False)),
+            "hide_stations_outside_scope": bool(values.get("hide_stations_outside_scope", False)),
+            "neighborhood_uri": neighborhood_uri,
+            "scope_template": state["scope_template"],
         }
         (output_dir / "scope_invoer.json").write_text(json.dumps({
             **scope_context, "points_uri": points_uri, "stations_uri": stations_uri,
         }, ensure_ascii=False, indent=2), encoding="utf-8")
         add_scope_layout(project, None, loaded, output_dir, {}, context=scope_context, work_scope=True)
-        state["scope_template"] = str(output_dir / "scope.qpt")
         if save:
             WorkflowRunner._write_state(state)
         return True
@@ -886,6 +1137,17 @@ class WorkflowRunner:
             self.progress(22, "Plangebied gereed")
         else:
             self.progress(22, "Geen plangebied: aansluitingen bepalen de BAG-omvang")
+
+        neighborhood_project_layer = None
+        neighborhood_uri = ""
+        if self.v.get("neighborhood"):
+            self.progress(22, "Buurtgebied voor de Scope-layout opslaan")
+            _neighborhood, neighborhood_uri = self._write_neighborhood(
+                self.v["neighborhood"], result_dir / "02_buurtgebied.gpkg"
+            )
+            neighborhood_project_layer = self._add_project_layer(neighborhood_uri, "Buurtgebied", True)
+            self._style_neighborhood_area(neighborhood_project_layer)
+            self.v["neighborhood"] = neighborhood_uri
 
         point_source = self._validate_layer(
             self._layer(import_gpkg, self.v["layer_points"]),
@@ -1069,6 +1331,7 @@ class WorkflowRunner:
                 source_layers["layer_connection_cables"],
                 source_layers["layer_main_cables"],
                 plan_project_layer,
+                neighborhood_project_layer,
             )
         )
         self._set_step_one_render_order(
@@ -1076,6 +1339,7 @@ class WorkflowRunner:
                 station_review_layer,
                 review_layer,
                 plan_project_layer,
+                neighborhood_project_layer,
                 source_layers["layer_connection_cables"],
                 source_layers["layer_main_cables"],
                 housing_project_layer,
@@ -1094,6 +1358,7 @@ class WorkflowRunner:
             "work_project": str(work_project),
             "import_gpkg": str(import_gpkg),
             "plan_gpkg": str(plan_gpkg) if plan_layer is not None else "",
+            "neighborhood_uri": neighborhood_uri,
             "housing_gpkg": str(housing_gpkg),
             "points_gpkg": str(points_gpkg),
             "points_layer": points_layer_name,
@@ -1140,6 +1405,10 @@ class WorkflowRunner:
         clustering_dir = Path(state["clustering_dir"])
 
         review_layer = self._project_layer_by_source(points_uri)
+        if review_layer is None:
+            review_layer = QgsVectorLayer(points_uri, "LS-aansluitingen ontwerpstroom", "ogr")
+        if not review_layer.isValid():
+            raise QgsProcessingException("De ontwerpstroomlaag voor clustering kan niet worden geopend.")
         if review_layer is not None and review_layer.isEditable():
             if not review_layer.commitChanges():
                 raise QgsProcessingException(
@@ -1160,7 +1429,9 @@ class WorkflowRunner:
             clustering_dir = result_dir / f"05_clustering_{index:02d}"
             state["clustering_dir"] = str(clustering_dir)
         clustering_dir.mkdir(parents=True, exist_ok=True)
+        self._commit_precluster_trenches(state)
         self.refresh_work_scope(state, save=False)
+        self._save_scope_presentation(state, review_layer)
         state["status"] = "clustering_bezig"
         self._write_state(state)
 
@@ -1179,7 +1450,7 @@ class WorkflowRunner:
         clustering_result = self._run_algorithm(
             "clustering",
             {
-                "AANSLUITINGEN": self._validate_layer(points_uri, "LS-aansluitingen"),
+                "AANSLUITINGEN": review_layer,
                 "ONTWERPSTROOM_VELD": self.v.get("field_design_current", "Hoogste Trafo"),
                 "MULTISTORY_VELD": self.v["field_multistory"],
                 "FLATKASTEN": imported(self.v["layer_flat_cabinets"], "flatkasten") if self.v.get("use_flat_cabinets", True) else None,
@@ -1280,6 +1551,9 @@ class WorkflowRunner:
                 "current_field": state["values"].get("field_design_current", "Hoogste Trafo"),
                 "station_csv": state["values"].get("station_names_csv", ""),
                 "station_csv_field": state["values"].get("station_name_csv_field", "SourceFile"),
+                "hide_stations_outside_scope": bool(state["values"].get("hide_stations_outside_scope", False)),
+                "neighborhood_uri": state.get("neighborhood_uri", ""),
+                "scope_template": state.get("scope_template", ""),
             }
             if state.get("import_gpkg") and state["values"].get("layer_stations"):
                 scope_context["stations_uri"] = self._layer(state["import_gpkg"], state["values"]["layer_stations"])

@@ -7,6 +7,7 @@ from .algorithms.laagspanning_clustering_lib.layout_style_utils import (
 from .algorithms.laagspanning_clustering_lib.scope_layout import (
     _include_station_extent, ensure_scope_station_labels, repair_scope_station_snapshot,
     ensure_scope_color_contrast, ensure_scope_station_table,
+    update_scope_presentation,
 )
 
 
@@ -73,7 +74,11 @@ def repair_scope_layouts(project):
                 changed += ensure_scope_station_table(layout, connections, stations)
                 if (layout.customProperty("LSNetontwerp/scope_station_extent_repaired", "") != "1"
                         or layout.customProperty("LSNetontwerp/scope_station_extent_pending", False)):
-                    _include_station_extent(map_item, stations)
+                    hidden = str(layout.customProperty("LSNetontwerp/hide_stations_outside_scope", False)).casefold() in ("true", "1")
+                    if hidden:
+                        update_scope_presentation(project, layout, adjust_extent=False)
+                    else:
+                        _include_station_extent(map_item, stations)
                     layout.setCustomProperty("LSNetontwerp/scope_station_extent_repaired", "1")
                     layout.removeCustomProperty("LSNetontwerp/scope_station_extent_pending")
                     changed += 1
