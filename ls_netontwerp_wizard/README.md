@@ -38,6 +38,9 @@ aanvullende lijnen worden aan het kabelnet toegevoegd, terwijl de originele
 kabelobjecten en hun gegevens behouden blijven. Bestaande clusterroutes verversen
 is beschikbaar zodra er een clusteringresultaat is.
 
+De volledige controle met de bijgeleverde Den Dungen-bestanden staat in
+[de integratietestverantwoording](../DEN_DUNGEN_SCOPE_INTEGRATION.md).
+
 ### Nieuwbouw-VBO en huishoudelijk tot en met 3x40 A
 
 Via **1.3 Nieuwbouw** toegevoegde BAG-verblijfsobjecten bewaren expliciet

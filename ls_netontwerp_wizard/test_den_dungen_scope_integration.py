@@ -419,12 +419,16 @@ def cluster_full_data(work, state, report):
     # Import the real plugin entrypoint so its normal workflow optimizations are
     # active, exactly as they are when opening the dashboard in QGIS Desktop.
     from ls_netontwerp_wizard.plugin import WorkflowRunner
+    from ls_netontwerp_wizard.algorithms.laagspanning_clustering_lib.scope_layout import _scope_table_colors
     project = QgsProject.instance()
     original_scope = project.layoutManager().layoutByName("Scope")
     note = original_scope.itemById("integration_custom_note")
     assert note is not None, "Run the presentation phase first"
     expected_note = note.text()
     expected_extent = original_scope.itemById("scopekaart").extent().toString(8)
+    original_roles = {str(layer.customProperty("LSNetontwerp/scope_role", "")): layer
+                      for layer in original_scope.itemById("scopekaart").layers()}
+    expected_palette = _scope_table_colors(original_roles["connections"], original_roles["stations"])
     last_message = [None]
 
     def progress(percent, message):
@@ -450,6 +454,7 @@ def cluster_full_data(work, state, report):
     assert map_item.extent().toString(8) == expected_extent
     roles = {str(layer.customProperty("LSNetontwerp/scope_role", "")): layer for layer in map_item.layers()}
     assert {"connections", "stations", "boundary", "neighborhood"}.issubset(roles)
+    assert _scope_table_colors(roles["connections"], roles["stations"]) == expected_palette
     assert roles["connections"].featureCount() == 2763
     points = QgsVectorLayer(f"{result['geopackage']}|layername=aansluitingen_geclusterd", "clustered", "ogr")
     stations = QgsVectorLayer(f"{result['geopackage']}|layername=stations_ontwerp", "designed stations", "ogr")
@@ -465,6 +470,7 @@ def cluster_full_data(work, state, report):
     report["clustering"].update({"points": points.featureCount(), "stations": stations.featureCount(),
         "max_route_m": route_max, "sum_current_a": round(load_sum, 4),
         "capacity_checks": True, "layout_edits_transferred": True,
+        "station_palette_preserved": True,
         "scope_neighborhood_and_boundary_present": True, "all_vector_layers_valid": True,
         "layouts": [layout.name() for layout in project.layoutManager().layouts()]})
     export_scope(work, state, report, "after_clustering", refresh=False)
@@ -472,10 +478,57 @@ def cluster_full_data(work, state, report):
     log(json.dumps(report["clustering"], ensure_ascii=False))
 
 
+def recover_and_compare_palette(work, state, report):
+    import re
+    import shutil
+    from qgis.core import QgsExpression, QgsProject
+    from ls_netontwerp_wizard.workflow import WorkflowRunner
+    from ls_netontwerp_wizard.algorithms.laagspanning_clustering_lib.scope_layout import _scope_table_colors
+    project = QgsProject.instance()
+    assert WorkflowRunner.refresh_work_scope(state)
+
+    def palette():
+        scope = project.layoutManager().layoutByName("Scope")
+        roles = {str(layer.customProperty("LSNetontwerp/scope_role", "")): layer
+                 for layer in scope.itemById("scopekaart").layers()}
+        colors = _scope_table_colors(roles["connections"], roles["stations"])
+        table = QgsExpression.replaceExpressionText(scope.itemById("scope_stationsoverzicht").text(), scope.createExpressionContext())
+        table_colors = {}
+        for color, row in re.findall(r'<tr style="background-color:(#[0-9a-f]{6})">(.*?)</tr>', table):
+            cells = re.findall(r"<td>(.*?)</td>", row)
+            if len(cells) >= 2:
+                table_colors[cells[1]] = color
+        return colors, table_colors
+
+    before_colors, before_rows = palette()
+    assert len(before_colors) >= 33, before_colors
+    export_scope(work, state, report, "palette_before_recovery")
+    output = Path(state["clustering_dir"])
+    numerical_hash = sha256(output / "clustering_ontwerp.gpkg")
+    shutil.copy2(state["scope_template"], output / "scope_werkopmaak.qpt")
+    result = WorkflowRunner(state["values"], lambda percent, message: log(f"{percent:.1f}% {message}")).recover_project(state)
+    assert sha256(output / "clustering_ontwerp.gpkg") == numerical_hash
+    assert project.read(str(result))
+    after_colors, after_rows = palette()
+    assert after_colors == before_colors, (before_colors, after_colors)
+    assert after_rows == before_rows, (before_rows, after_rows)
+    scope = project.layoutManager().layoutByName("Scope")
+    assert scope.itemById("integration_custom_note") is not None
+    assert scope.itemById("scopekaart").mapRotation() == 3.0
+    assert any(layer.providerType() == "wms" for layer in scope.itemById("scopekaart").layers())
+    export_scope(work, state, report, "palette_after_recovery", refresh=False)
+    report["palette_recovery"] = {"named_station_colors": len(before_colors),
+        "table_row_colors": len(before_rows), "station_colors_identical": True,
+        "table_colors_identical": True, "numerical_geopackage_sha256_unchanged": True,
+        "numerical_clustering_repeated": False, "source_template": state["scope_template"],
+        "result_template": str(output / "scope.qpt"), "result_project": str(result)}
+    log(json.dumps(report["palette_recovery"], ensure_ascii=False))
+
+
 def desktop_smoke(work, state_path):
     """Called by the real qgis --code process, with its native iface instance."""
     from qgis import utils
-    from qgis.core import Qgis, QgsApplication, QgsProject, QgsVectorLayer
+    from qgis.core import Qgis, QgsApplication, QgsLayoutPoint, QgsProject, QgsVectorLayer
     from qgis.PyQt.QtTest import QTest
     from ls_netontwerp_wizard import classFactory
     work = Path(work)
@@ -510,6 +563,14 @@ def desktop_smoke(work, state_path):
             dialog = plugin.dialog
             dialog._restore_prepared_state()
             dialog.resize(1160, 860)
+            dialog.show_network_page()
+            if kind == "work":
+                assert dialog.network_create_layer_button.isVisible() and dialog.network_create_layer_button.isEnabled()
+                dialog.network_create_layer_button.click()
+                assert dialog.prepared_state.get("repair_trenches")
+            else:
+                assert not dialog.network_create_layer_button.isVisible()
+                assert dialog.network_refresh_button.isEnabled()
             dialog.show_scope_page()
             QTest.qWait(350)
             assert dialog.page_stack.currentWidget() is dialog.scope_page
@@ -530,17 +591,29 @@ def desktop_smoke(work, state_path):
             designer.view().zoomFull()
             QTest.qWait(350)
             assert window.isVisible()
-            assert designer.layout().itemById("integration_custom_note") is not None
+            native_note = designer.layout().itemById("integration_custom_note")
+            assert native_note is not None
+            edited_note = "Den Dungen – Scope aangepast in echte QGIS Desktop " + kind
+            designer.layout().setSelectedItem(native_note)
+            native_note.setText(edited_note)
+            native_note.attemptMove(QgsLayoutPoint(324.5, 151.0))
+            designer.layout().refresh()
+            QTest.qWait(150)
             assert any(layer.providerType() == "wms" for layer in designer.layout().itemById("scopekaart").layers())
             assert window.grab().save(str(work / f"desktop_{kind}_layout_designer.png"))
             window.close()
             QTest.qWait(150)
             assert "opgeslagen" in dialog.scope_page.status.text().lower(), dialog.scope_page.status.text()
+            template = (Path(dialog.prepared_state["scope_template"]) if dialog._is_precluster_work_project()
+                        else Path(project.fileName()).parent / "scope.qpt")
+            assert template.is_file() and edited_note in template.read_text(encoding="utf-8"), template
             dialog.hide()
             assert iface.mainWindow().grab().save(str(work / f"desktop_{kind}_main_window.png"))
             report["projects"].append({"kind": kind, "path": path,
                 "vector_layers_valid": True, "scope_page_available": True,
-                "native_layout_designer_opened": True, "custom_note_present": True})
+                "native_layout_designer_opened": True, "custom_note_present": True,
+                "native_designer_edit_saved_on_close": True, "saved_template": str(template),
+                "network_page_phase_controls_correct": True})
             project.setDirty(False)
         report["status"] = "passed"
         log("DEN_DUNGEN_REAL_QGIS_DESKTOP_OK")
@@ -568,10 +641,15 @@ def run_desktop(work, state_path):
         f"QTimer.singleShot(800, lambda: desktop_smoke(Path({str(work)!r}), {str(state_path)!r}))\n",
         encoding="utf-8",
     )
+    environment = os.environ.copy()
+    # QGIS checks DISPLAY before Qt chooses its offscreen platform. The native
+    # widgets are still rendered by Qt; no X server or iface replacement is used.
+    if environment.get("QT_QPA_PLATFORM") == "offscreen":
+        environment.setdefault("DISPLAY", ":0")
     with (work / "desktop.log").open("w", encoding="utf-8") as output:
-        result = subprocess.run([executable, "--nologo", "--noversioncheck", "--noplugins",
+        result = subprocess.run([executable, "--nologo", "--noversioncheck", "--noplugins", "--nocustomization",
             "--profiles-path", str(work / "desktop_profiles"), "--profile", "scope-integration",
-            "--code", str(bootstrap)], cwd=ROOT, env=os.environ.copy(),
+            "--code", str(bootstrap)], cwd=ROOT, env=environment,
             stdout=output, stderr=subprocess.STDOUT, timeout=180)
     assert result.returncode == 0, (work / "desktop.log").read_text()[-5000:]
     return json.loads((work / "report_desktop.json").read_text(encoding="utf-8"))
@@ -635,7 +713,7 @@ def export_scope(work, state, report, suffix="before_clustering", *, refresh=Tru
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workdir", type=Path, required=True)
-    parser.add_argument("--phase", choices=("prepare", "scope", "link", "trenches", "presentation", "cluster", "desktop", "background", "all"), default="all")
+    parser.add_argument("--phase", choices=("prepare", "scope", "link", "trenches", "presentation", "cluster", "recover", "desktop", "background", "all"), default="all")
     parser.add_argument("--state", default="")
     args = parser.parse_args()
     work = args.workdir.resolve()
@@ -652,7 +730,7 @@ def main():
     report = {"qgis": Qgis.QGIS_VERSION, "python": sys.version, "phase": args.phase,
               "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
               "source_data": "Original Den Dungen XML/XLSX from test bestanden",
-              "synthetic_input": False, "live_3dbag": False}
+              "synthetic_source_data": False, "live_3dbag": False}
     code = 0
     try:
         state = prepare(work, report) if args.phase in ("prepare", "all") else load_state(work, args.state)
@@ -669,6 +747,8 @@ def main():
             presentation(work, state, report)
         if args.phase in ("cluster", "all"):
             cluster_full_data(work, state, report)
+        if args.phase == "recover":
+            recover_and_compare_palette(work, state, report)
         report["status"] = "passed"
         log("DEN_DUNGEN_SCOPE_INTEGRATION_OK")
     except Exception:

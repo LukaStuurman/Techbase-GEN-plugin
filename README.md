@@ -23,6 +23,8 @@ van de oorspronkelijke kabelgegevens.
 De bijgeleverde Den Dungen-bestanden en de reproduceerbare echte QGIS-test staan
 in [test bestanden](test%20bestanden) en
 [test_den_dungen_scope_integration.py](ls_netontwerp_wizard/test_den_dungen_scope_integration.py).
+Zie [de testverantwoording met Den Dungen](DEN_DUNGEN_SCOPE_INTEGRATION.md)
+voor de uitgevoerde volledige berekening, layoutcontroles en testbeperkingen.
 
 ## Laatste versie: 1.33.9
 

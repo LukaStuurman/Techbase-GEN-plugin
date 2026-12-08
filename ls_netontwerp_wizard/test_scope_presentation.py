@@ -16,7 +16,7 @@ from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsCoordina
 
 from ls_netontwerp_wizard.test_scope_workflow import persist
 from ls_netontwerp_wizard.algorithms.laagspanning_clustering_lib.scope_layout import (
-    add_scope_layout, update_scope_presentation)
+    _scope_table_colors, add_scope_layout, update_scope_presentation)
 
 
 def polygon(project, wkt, name):
@@ -36,6 +36,37 @@ def role(layout, name):
 
 def names(layout):
     return {str(feature["Station"]) for feature in role(layout, "stations").getFeatures()}
+
+
+def palette_transfer(project, root, *, linked):
+    """The new design's palette must not recolor the existing-situation Scope."""
+    directory = root / ("palette_mixed" if linked else "palette_unlinked")
+    directory.mkdir()
+    project.setCrs(QgsCoordinateReferenceSystem("EPSG:28992"))
+    points = persist(project, directory / "points.gpkg", "points", [
+        QgsField("Station", QVariant.String), QgsField("Ontwerp_A", QVariant.Double)], [
+        (155000, 463000, ["A" if linked else None, 10.]),
+        (155010, 463010, [None, 20.])])
+    stations = persist(project, directory / "stations.gpkg", "stations", [
+        QgsField("Station", QVariant.String), QgsField("KVA", QVariant.Double)], [
+        (155000, 463005, ["A", 400.]), (155010, 463005, ["B", 630.]),
+        (155020, 463005, ["C", 400.])])
+    loaded = {"aansluitingen_geclusterd": points, "stations_ontwerp": stations}
+    before = add_scope_layout(project, None, loaded, directory / "work", {},
+                              context={"current_field": "Ontwerp_A"}, work_scope=True)
+    before_colors = _scope_table_colors(role(before, "connections"), role(before, "stations"))
+    assert set(before_colors) == {"A", "B", "C"}, before_colors
+    assert json.loads(before.customProperty("LSNetontwerp/scope_station_colors")) == before_colors
+    template = directory / "work" / "scope.qpt"
+    final_project = QgsProject()
+    final_project.setCrs(project.crs())
+    final = add_scope_layout(final_project, None, loaded, directory / "result",
+                             {"A": (0, 0, 255), "B": (0, 255, 0), "C": (255, 0, 0)},
+                             context={"scope_template": str(template)})
+    after_colors = _scope_table_colors(role(final, "connections"), role(final, "stations"))
+    assert after_colors == before_colors, (linked, before_colors, after_colors)
+    final_project.clear()
+    project.clear()
 
 
 def main():
@@ -165,7 +196,9 @@ def main():
         assert "Outside" not in json.loads(final.customProperty("LSNetontwerp/scope_station_inventory"))["names"]
         result_project.clear()
         project.clear()
-    print("SCOPE_PRESENTATION_OK (native QGIS; polygon holes, boundaries, CRS, reversible persisted filter, table, independent neighborhood, edited template transfer and PNG render)", flush=True)
+        palette_transfer(project, root, linked=False)
+        palette_transfer(project, root, linked=True)
+    print("SCOPE_PRESENTATION_OK (native QGIS; polygon holes, boundaries, CRS, reversible persisted filter, table, independent neighborhood, edited template/palette transfer and PNG render)", flush=True)
     os._exit(0)
 
 

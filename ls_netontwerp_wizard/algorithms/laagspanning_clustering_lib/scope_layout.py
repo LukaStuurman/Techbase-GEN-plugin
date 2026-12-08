@@ -607,6 +607,11 @@ def update_scope_presentation(project, layout, *, hide_stations_outside_scope=No
     if not stations.setSubsetString(base_subset):
         raise RuntimeError("De volledige Scope-stations konden niet worden geopend.")
     all_stations = list(stations.getFeatures())
+    # Persist the complete existing-situation palette in the QPT, including
+    # stations with no linked connections and currently hidden stations.
+    # The final clustering colors describe the new design and must not reseed
+    # this independent view when its existing assignments have not changed.
+    layout.setCustomProperty("LSNetontwerp/scope_station_colors", json.dumps(_scope_table_colors(points, stations)))
     # Inventory membership must survive zooming and hiding. Otherwise a work
     # refresh would permanently drop an unlinked station outside the new view.
     inventory_extent = QgsRectangle()
@@ -930,7 +935,19 @@ def add_scope_layout(project, layout, loaded, output_dir, cluster_rgb, *, contex
     map_item = scope.itemById("scopekaart")
     old_roles = _scope_roles(scope)
     old_role_layers = {str(layer.customProperty("LSNetontwerp/scope_role", "")): layer for layer in map_item.layers()}
-    old_colors = _scope_marker_colors(old_role_layers["connections"]) if "connections" in old_role_layers else {}
+    try:
+        old_colors = json.loads(text(scope.customProperty("LSNetontwerp/scope_station_colors", "{}")) or "{}")
+        if not isinstance(old_colors, dict):
+            old_colors = {}
+    except (TypeError, ValueError):
+        old_colors = {}
+    if "connections" in old_role_layers:
+        if "stations" in old_role_layers:
+            old_colors.update(_scope_table_colors(old_role_layers["connections"], old_role_layers["stations"]))
+        else:
+            old_colors.update(_scope_marker_colors(old_role_layers["connections"]))
+    old_colors = {name: QColor(value).name() for name, value in old_colors.items()
+                  if isinstance(value, str) and QColor(value).isValid()}
     def geometry(layer, feature, target_crs):
         result = QgsGeometry(feature.geometry())
         if layer.crs() != target_crs:
