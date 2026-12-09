@@ -6,6 +6,8 @@ De plugin hergebruikt berekende netwerkafstanden wanneer tijdens het zoeken ande
 
 De vergelijking met v1.33.12 gebruikt dezelfde echte Den Dungen-invoer: **2.763 aansluitingen, 49.084 netwerkknooppunten en vier rekenthreads**. De clusteringberekening daalt van **141,63 naar 67,41 seconden: 52,4% minder tijd**. Alle toedelingen, gekozen nieuwe stations, knoopeigendom en routeafstanden blijven exact gelijk. Capaciteit, maximale routelengte en de bestaande zoekregels blijven van toepassing.
 
+De **volledige clustering vanaf voorbereide invoer**, inclusief kaart- en projectopbouw, daalt in de gecontroleerde proef van **289,02 naar 95,28 seconden: 67,0% minder tijd**. Beide versies gebruiken vóór en na exact dezelfde **324 opgeslagen OSM-tegels**, dezelfde invoer en instellingen. Alle **15 resultaat-tabellen** zijn exact gelijk; de **8.823 × 6.583 kaartpixels op 600 dpi** zijn identiek. De PDF's zijn leesbaar en de QGIS-projectlagen en beide layouts zijn geldig. De onafhankelijke netwerkcontrole vindt voor alle aansluitingen een verbinding met het eigen station, zonder gedeelde route of route buiten het sleuvennet.
+
 De cache controleert ook wijzigingen aan het netwerk. Gewijzigde kabelkosten of verbindingen maken eerder berekende afstanden ongeldig; nieuwe berekeningen gebruiken dan opnieuw het actuele netwerk.
 
 ## Sneller ontwerpstroom berekenen
@@ -13,6 +15,8 @@ De cache controleert ook wijzigingen aan het netwerk. Gewijzigde kabelkosten of 
 De lokale pandgeometrie wordt eenmaal ingelezen en ruimtelijk geïndexeerd. De plugin behoudt de volgorde van exact pandcontact en daarna de bestaande zoekbuffer van één meter. Herhaalde combinaties van gebruiksdoel en woningtype delen binnen dezelfde berekening hun regeluitkomst. Gewijzigde ontwerpstroomtabellen worden bij een nieuwe berekening opnieuw ingelezen.
 
 Drie afwisselende metingen per versie op de 2.763 echte aansluitingen geven een mediaan van **0,98 naar 0,50 seconde: 48,8% minder tijd**, inclusief het wegschrijven van de ontwerpstroomlaag. Alle velden, FIDs, attributen en geometrieën zijn exact gelijk. Deze deelmeting omvat geen BAG-download, woningtypeclassificatie of layoutopbouw.
+
+De volledige voorbereiding is daarnaast uitgevoerd met een nieuwe echte PDOK-respons van **6.032 panden inclusief buurbuffer**. Bij hergebruik van precies dezelfde ruwe brongegevens duurt XML/Excel-import, woningclassificatie, ontwerpstroom en Scope-opbouw **8,07 seconden oud en 7,90 seconden nieuw**. Import neemt hier het grootste deel van de tijd in; voor deze totale voorbereiding wordt daarom geen grote versnelling geclaimd. Alle importgegevens, 2.763 ontwerpstroomrijen en 5.709 geclassificeerde panden zijn inhoudelijk gelijk.
 
 Het zoekgebied volgt de actuele aansluitgeometrie, ook wanneer QGIS na een bewerking nog een oude laagbegrenzing meldt. Verschillende coördinatenstelsels worden omgerekend; de zoekafstand blijft één meter. De brongeometrieën blijven behouden.
 
