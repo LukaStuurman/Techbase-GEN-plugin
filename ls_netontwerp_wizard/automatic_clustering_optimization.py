@@ -404,6 +404,8 @@ def _make_greedy_solver(engine):
             unit_distances = np.zeros(len(loads_arr), dtype=float)
             station_loads = np.zeros(len(capacities), dtype=float)
             unit_range = np.arange(len(loads_arr))
+            source_range = np.arange(len(source_indices))
+            capacity_limits = capacities + 1e-6
             best_excess = np.inf
             stalled_iterations = 0
             root_mismatch = np.zeros(len(loads_arr), dtype=bool)
@@ -413,15 +415,15 @@ def _make_greedy_solver(engine):
                 station_loads = np.bincount(
                     assignment, weights=loads_arr, minlength=len(capacities)
                 )
-                root_owners = np.argmin(root_distances + biases[None, :], axis=1)
-                stolen_roots = np.flatnonzero(root_owners != np.arange(len(source_indices)))
+                root_owners = (root_distances + biases[None, :]).argmin(axis=1)
+                stolen_roots = (root_owners != source_range).nonzero()[0]
                 if len(stolen_roots):
                     break
-                if np.any(~np.isfinite(unit_distances)) or np.any(
+                if (~np.isfinite(unit_distances)).any() or (
                     unit_distances > engine.MAX_ROUTE_M + 1e-7
-                ):
+                ).any():
                     break
-                overloaded = np.flatnonzero(station_loads > capacities + 1e-6)
+                overloaded = (station_loads > capacity_limits).nonzero()[0]
                 if not len(overloaded):
                     # The full weighted Voronoi ownership differs from demand
                     # assignment only where a source root is forcibly owned by
@@ -467,33 +469,33 @@ def _make_greedy_solver(engine):
                         break
 
                 overload_ratio = station_loads[overloaded] / capacities[overloaded]
-                station_index = int(overloaded[int(np.argmax(overload_ratio))])
-                members = np.flatnonzero(assignment == station_index)
+                station_index = int(overloaded[int(overload_ratio.argmax())])
+                members = (assignment == station_index).nonzero()[0]
                 if not len(members):
                     break
                 alternative_cost = unit_distance_matrix[members] + biases[None, :]
                 alternative_cost[:, station_index] = np.inf
-                alternative_station = np.argmin(alternative_cost, axis=1)
+                alternative_station = alternative_cost.argmin(axis=1)
                 alternative_distance = unit_distance_matrix[
                     members, alternative_station
                 ]
                 transferable = np.isfinite(alternative_distance) & (
                     alternative_distance <= engine.MAX_ROUTE_M + 1e-7
                 )
-                if not np.any(transferable):
+                if not transferable.any():
                     break
                 margins = (
-                    alternative_cost[np.arange(len(members)), alternative_station]
+                    alternative_cost[unit_range[:len(members)], alternative_station]
                     - (unit_distance_matrix[members, station_index] + biases[station_index])
                 )
                 margins[~transferable] = np.inf
-                required_increase = float(np.min(margins))
+                required_increase = float(margins.min())
                 if not np.isfinite(required_increase):
                     break
                 biases[station_index] += max(0.0, required_increase) + 0.05
                 # A common shift changes no argmin. Keep values numerically
                 # bounded only when every bias has become positive.
-                minimum_bias = float(np.min(biases))
+                minimum_bias = float(biases.min())
                 if minimum_bias > 0.0:
                     biases -= minimum_bias
                 if _balance_iteration == 9999:
@@ -503,11 +505,17 @@ def _make_greedy_solver(engine):
                 if minimum_bias > 0.0:
                     # A common shift can affect floating-point ties. Recompute
                     # every row in that case to preserve the original result.
-                    assignment = np.argmin(unit_distance_matrix + biases[None, :], axis=1)
+                    assignment = (unit_distance_matrix + biases[None, :]).argmin(axis=1)
                 else:
                     # Only this station became less attractive. A unit owned
                     # by any other station keeps its previous exact argmin.
-                    assignment[members] = np.argmin(unit_distance_matrix[members] + biases[None, :], axis=1)
+                    # The other columns already contain their unchanged
+                    # biased distances. Restore this column with the updated
+                    # bias instead of copying and adding the entire matrix.
+                    alternative_cost[:, station_index] = (
+                        unit_distance_matrix[members, station_index] + biases[station_index]
+                    )
+                    assignment[members] = alternative_cost.argmin(axis=1)
 
             if record_failure:
                 last_overloaded = np.flatnonzero(

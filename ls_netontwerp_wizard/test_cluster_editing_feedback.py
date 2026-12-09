@@ -9,8 +9,10 @@ from unittest.mock import patch
 
 def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from qgis.core import QgsApplication, QgsProject, QgsGeometry, QgsCoordinateReferenceSystem
+    from qgis.core import QgsApplication, QgsFeature, QgsProject, QgsGeometry, QgsCoordinateReferenceSystem
     from qgis.gui import QgsMapCanvas
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtTest import QTest
     from qgis.PyQt.QtWidgets import QMessageBox
     app = QgsApplication([], False)
     app.initQgis()
@@ -164,7 +166,88 @@ def main():
             guide.commit.click()
         points.selectByIds([3])
         assert editor._edit_failure_context is None and guide.issue_feedback.isHidden()
+        assert "Het voorstel is gewijzigd" in editor.status_label.text()
+        assert "hieronder" not in editor.status_label.text() and not editor.status_label.toolTip()
+        assert not editor.status_label.styleSheet()
         points.selectByIds([4])
+
+        # A new target search must revoke a previous rule exception immediately.
+        # Editable combos retain the old selected station until a result is
+        # chosen; that old fid must not keep the old override card actionable.
+        for typed in ("S1", "", "S2"):
+            guide.target_combo.setCurrentIndex(0)
+            guide.target_combo.setCurrentIndex(guide.target_combo.findData(2))
+            with patch("ls_netontwerp_wizard.cluster_paint_dialog.processing.run", side_effect=fail):
+                guide.commit.click()
+            assert editor._edit_failure_context is not None
+            search = guide.target_combo.lineEdit()
+            search.selectAll()
+            QTest.keyClick(search, Qt.Key_Backspace)
+            QTest.keyClicks(search, typed)
+            guide.target_combo.completer().popup().hide()
+            assert stations.selectedFeatureIds() == [2]
+            assert guide._target_searching and not guide.commit.isEnabled()
+            assert editor._edit_failure_context is None and guide.issue_feedback.isHidden()
+            assert "Controleer je nieuwe keuzes" in editor.status_label.text()
+            assert "hieronder" not in editor.status_label.text() and not editor.status_label.toolTip()
+            assert not editor.status_label.styleSheet()
+            with patch("ls_netontwerp_wizard.cluster_paint_dialog.processing.run") as dispatch, \
+                 patch.object(QMessageBox, "question") as confirmation:
+                guide.issue_feedback.override_button.click()
+                editor._retry_edit_with_overrides(["shared_routes"])
+                dispatch.assert_not_called()
+                confirmation.assert_not_called()
+            # Choosing a real result recovers the normal review flow, without
+            # resurrecting the permission for a previous proposal.
+            guide.target_combo.setCurrentIndex(0)
+            guide.target_combo.setCurrentIndex(guide.target_combo.findData(2))
+            assert guide.commit.isEnabled() and editor._edit_failure_context is None
+
+        # A map error or a current progress status has a different owner. A
+        # later selection change must not replace it with the generic hint.
+        for message, error in (("De probleemlocatie kon niet worden getoond.", True),
+                               ("Wijziging opslaan", False)):
+            with patch("ls_netontwerp_wizard.cluster_paint_dialog.processing.run", side_effect=fail):
+                guide.commit.click()
+            editor._set_status(message, error)
+            before_style = editor.status_label.styleSheet()
+            points.selectByIds([3])
+            assert editor._edit_failure_context is None and guide.issue_feedback.isHidden()
+            assert editor.status_label.text() == message and editor.status_label.styleSheet() == before_style
+            points.selectByIds([4])
+
+        # Equal labels do not make two station features interchangeable.
+        duplicate = QgsFeature(stations.getFeature(2))
+        duplicate.setId(-1)
+        duplicate.setAttribute("fid", None)
+        ok, duplicates = stations.dataProvider().addFeatures([duplicate])
+        assert ok
+        duplicate_id = duplicates[0].id()
+        guide.refresh_choices()
+        guide.refresh_preview()
+        assert guide.target_combo.itemText(guide.target_combo.findData(2)) == guide.target_combo.itemText(guide.target_combo.findData(duplicate_id))
+        with patch("ls_netontwerp_wizard.cluster_paint_dialog.processing.run", side_effect=fail):
+            guide.commit.click()
+        guide.target_combo.setCurrentIndex(guide.target_combo.findData(duplicate_id))
+        assert editor._edit_failure_context is None and guide.issue_feedback.isHidden()
+        with patch("ls_netontwerp_wizard.cluster_paint_dialog.processing.run", side_effect=fail):
+            guide.commit.click()
+        search = guide.target_combo.lineEdit()
+        search.selectAll()
+        QTest.keyClicks(search, "S2")
+        guide.target_combo.completer().popup().hide()
+        assert stations.selectedFeatureIds() == [duplicate_id]
+        assert guide._target_searching and not guide.commit.isEnabled()
+        assert editor._edit_failure_context is None and guide.issue_feedback.isHidden()
+        with patch("ls_netontwerp_wizard.cluster_paint_dialog.processing.run") as dispatch, \
+             patch.object(QMessageBox, "question") as confirmation:
+            editor._retry_edit_with_overrides(["shared_routes"])
+            dispatch.assert_not_called()
+            confirmation.assert_not_called()
+        assert stations.dataProvider().deleteFeatures([duplicate_id])
+        guide.refresh_choices()
+        guide.target_combo.setCurrentIndex(guide.target_combo.findData(2))
+
         with patch("ls_netontwerp_wizard.cluster_paint_dialog.processing.run", side_effect=fail):
             guide.commit.click()
         assert editor._edit_failure_context is not None
@@ -267,7 +350,7 @@ def main():
         card.close()
         canvas.close()
         QgsProject.instance().clear()
-    print("CLUSTER_EDITING_FEEDBACK_OK: structured failures, exact exceptions, map CRS, selections, stale/modal guards, QGZ audit, preview/history, real new-cluster retry, postcommit preservation", flush=True)
+    print("CLUSTER_EDITING_FEEDBACK_OK: structured failures, exact exceptions, map CRS, selections, typed/empty/duplicate targets, stale/modal guards, QGZ audit, preview/history, real new-cluster retry, postcommit preservation", flush=True)
     # QGIS GUI objects can outlive providers at Python teardown.
     import os
     os._exit(0)

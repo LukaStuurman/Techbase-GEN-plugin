@@ -65,6 +65,7 @@ jobs:
         run: |
           timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_network_distance_cache.py
           timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_candidate_scan_scheduling.py
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_compact_balance_equivalence.py
           timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_current_spatial_lookup.py
           timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_preparation_feedback.py
           timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_bag_usage_currents.py
@@ -86,6 +87,7 @@ jobs:
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_station_presentation.py
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_clustering_options.py
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_plan_snapshot_reuse.py
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_clustering_options_recovery.py
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_threads.py
           echo 'Native QGIS wizard page regression'
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_uniform_ui.py

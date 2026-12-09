@@ -56,6 +56,7 @@ class VisueleClusterEditorDialog(QDialog):
 
     REQUIRED = ("AANSLUITINGEN", "STATIONS", "GEBIEDEN", "KABELROUTES", "SLEUVEN")
     MANUAL_LABEL_RE = re.compile(r"^H-(\d+)$", re.I)
+    _EDIT_FAILURE_NOTICE = "De wijziging is niet toegepast. Bekijk de regel, probleemlocatie en herstelactie hieronder."
 
     def __init__(self, iface, parent=None):
         super().__init__(parent)
@@ -1672,6 +1673,10 @@ class VisueleClusterEditorDialog(QDialog):
             self.mode, action,
             tuple(sorted(points.selectedFeatureIds())) if points is not None else (),
             tuple(sorted(stations.selectedFeatureIds())) if stations is not None and action != "new" else (),
+            # A typed search is a different, unconfirmed target proposal even
+            # while QGIS still holds the previous station selection. Never
+            # let its old diagnostic card authorize that previous target.
+            guide.target_combo.currentText() if guide is not None and guide._target_searching and action in ("move", "merge") else None,
             tuple((key, layer.id() if layer is not None else None) for key, layer in sorted(self.layers.items())),
             self.auto_reroute.isChecked(), self.remove_source_cluster.isChecked(),
             self.max_route.value(), self.check_capacity.isChecked(), self.check_route.isChecked(),
@@ -1690,6 +1695,10 @@ class VisueleClusterEditorDialog(QDialog):
         if self._edit_failure_context is not None and not self.guide.busy:
             if self._edit_failure_context[0] != self._edit_context_key():
                 self._clear_edit_failure()
+                # The old rule card is gone. Replace only its own notice;
+                # unrelated errors and current progress remain meaningful.
+                if self.status_label.text() == self._EDIT_FAILURE_NOTICE:
+                    self._set_status("Het voorstel is gewijzigd. Controleer je nieuwe keuzes voordat je de wijziging toepast.")
 
     def _show_edit_result(self, result):
         from .cluster_editing_feedback import parse_diagnostics, save_project_diagnostics
@@ -1785,7 +1794,7 @@ class VisueleClusterEditorDialog(QDialog):
             self.guide.issue_feedback.set_diagnostics(
                 diagnostics, can_retry=not self.auto_reroute.isChecked()
             )
-            self._set_status("De wijziging is niet toegepast. Bekijk de regel, probleemlocatie en herstelactie hieronder.", True)
+            self._set_status(self._EDIT_FAILURE_NOTICE, True)
             self.status_label.setToolTip(prefix + str(diagnostics["issues"][0].get("message", "")))
             if self.guide.busy:
                 self.guide.failed = True
@@ -1827,6 +1836,19 @@ class VisueleClusterEditorDialog(QDialog):
         # same protection as the window close button while a worker is active.
         if not self._keep_open_while_busy():
             super().reject()
+
+    def keyPressEvent(self, event):
+        # Return first belongs to the focused input/completer. If it bubbles
+        # up afterwards, do not let QDialog activate an unrelated default
+        # button (notably Close). Explicit keyboard focus on a button still
+        # keeps its normal Return/Space behaviour.
+        keys = getattr(Qt, "Key", Qt)
+        if event.key() in (keys.Key_Return, keys.Key_Enter) and isinstance(
+            self.focusWidget(), (QComboBox, QLineEdit, QDoubleSpinBox, QSpinBox)
+        ):
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def closeEvent(self, event):
         if self._keep_open_while_busy():
