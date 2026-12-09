@@ -1,43 +1,54 @@
-# LS Netontwerp Wizard v1.33.13
+# LS Netontwerp Wizard v1.33.14
 
-## Sneller automatisch clusteren
+## Sneller clusteren met zichtbare voortgang
 
-De plugin hergebruikt berekende netwerkafstanden wanneer tijdens het zoeken andere kandidaatstations of aansluitingen worden bekeken. Daardoor hoeft dezelfde routeberekening niet telkens opnieuw te worden uitgevoerd. De bronafstandscache en compacte terugvalcache hebben afzonderlijke grenzen van 128 en 64 MiB. Dit zijn grenzen aan de cache-inhoud; de rest van de berekening gebruikt daarnaast geheugen.
+De controles van kandidaatstations gebruiken bij compacte afstandsmatrices één rekenthread. De vele korte Python/NumPy-bewerkingen blijken in deze stap sneller na elkaar dan met voortdurend wisselende threads. Grotere matrices behouden de parallelle uitvoering, binnen het ingestelde QGIS-threadbudget. De zoekvolgorde, capaciteitsgrenzen, maximale routelengtes, stationstoedelingen en rekenregels blijven behouden.
 
-De vergelijking met v1.33.12 gebruikt dezelfde echte Den Dungen-invoer: **2.763 aansluitingen, 49.084 netwerkknooppunten en vier rekenthreads**. De clusteringberekening daalt van **141,63 naar 67,41 seconden: 52,4% minder tijd**. Alle toedelingen, gekozen nieuwe stations, knoopeigendom en routeafstanden blijven exact gelijk. Capaciteit, maximale routelengte en de bestaande zoekregels blijven van toepassing.
+Tijdens de zoekstap toont de plugin hoeveel kandidaatcontroles zijn afgerond. Dit is werkelijke voortgang van de controles, geen geschatte resterende tijd.
 
-De **volledige clustering vanaf voorbereide invoer**, inclusief kaart- en projectopbouw, daalt in de gecontroleerde proef van **289,02 naar 95,28 seconden: 67,0% minder tijd**. Beide versies gebruiken vóór en na exact dezelfde **324 opgeslagen OSM-tegels**, dezelfde invoer en instellingen. Alle **15 resultaat-tabellen** zijn exact gelijk; de **8.823 × 6.583 kaartpixels op 600 dpi** zijn identiek. De PDF's zijn leesbaar en de QGIS-projectlagen en beide layouts zijn geldig. De onafhankelijke netwerkcontrole vindt voor alle aansluitingen een verbinding met het eigen station, zonder gedeelde route of route buiten het sleuvennet.
+De gecontroleerde Den Dungen-proef gebruikt dezelfde 2.763 aansluitingen, instellingen, vier toegestane rekenthreads en 324 opgeslagen achtergrondtegels:
 
-De cache controleert ook wijzigingen aan het netwerk. Gewijzigde kabelkosten of verbindingen maken eerder berekende afstanden ongeldig; nieuwe berekeningen gebruiken dan opnieuw het actuele netwerk.
+| Onderdeel | v1.33.13 | v1.33.14 |
+|---|---:|---:|
+| Losse clusteringberekening | 127,73 s | 36,44 s |
+| Clusteringfase inclusief kaart, layouts en project | 185,90 s | 101,82 s; herhaling 85,98 s |
 
-## Sneller ontwerpstroom berekenen
+De losse berekening kost 71,5% minder tijd. De twee volledige nieuwe runs kosten ongeveer 45–54% minder tijd dan de referentierun. Alle 15 resultaattabellen en de 8.823 × 6.583 kaartpixels op 600 dpi zijn exact gelijk. Deze volledige clusteringfase begint bij reeds voorbereide invoer; XML/Excel-import, BAG-downloads en ontwerpstroomvoorbereiding vallen buiten deze tijdvergelijking.
 
-De lokale pandgeometrie wordt eenmaal ingelezen en ruimtelijk geïndexeerd. De plugin behoudt de volgorde van exact pandcontact en daarna de bestaande zoekbuffer van één meter. Herhaalde combinaties van gebruiksdoel en woningtype delen binnen dezelfde berekening hun regeluitkomst. Gewijzigde ontwerpstroomtabellen worden bij een nieuwe berekening opnieuw ingelezen.
+De volledige vergelijking met v1.33.13, de identieke uitvoer en de herhaalmetingen staan in [de testverantwoording](https://github.com/LukaStuurman/Techbase-GEN-plugin/blob/v1.33.14/USABILITY_1_33_14.md).
 
-Drie afwisselende metingen per versie op de 2.763 echte aansluitingen geven een mediaan van **0,98 naar 0,50 seconde: 48,8% minder tijd**, inclusief het wegschrijven van de ontwerpstroomlaag. Alle velden, FIDs, attributen en geometrieën zijn exact gelijk. Deze deelmeting omvat geen BAG-download, woningtypeclassificatie of layoutopbouw.
+## Makkelijker selecteren en overzetten
 
-De volledige voorbereiding is daarnaast uitgevoerd met een nieuwe echte PDOK-respons van **6.032 panden inclusief buurbuffer**. Bij hergebruik van precies dezelfde ruwe brongegevens duurt XML/Excel-import, woningclassificatie, ontwerpstroom en Scope-opbouw **8,07 seconden oud en 7,90 seconden nieuw**. Import neemt hier het grootste deel van de tijd in; voor deze totale voorbereiding wordt daarom geen grote versnelling geclaimd. Alle importgegevens, 2.763 ontwerpstroomrijen en 5.709 geclassificeerde panden zijn inhoudelijk gelijk.
+Selecteren in een berekend project leest de verborgen voorbereidingslagen niet meer opnieuw in. In de proef met een eerder voorbereide bronlaag naast de resultaatlagen veroorzaakten tien selectiewijzigingen dertig onnodige volledige bronlezingen; dat zijn er nu nul. De zichtbare selectie, stroom en doelcapaciteit worden wel bijgewerkt.
 
-Het zoekgebied volgt de actuele aansluitgeometrie, ook wanneer QGIS na een bewerking nog een oude laagbegrenzing meldt. Verschillende coördinatenstelsels worden omgerekend; de zoekafstand blijft één meter. De brongeometrieën blijven behouden.
+Als alle geselecteerde aansluitingen al bij het gekozen doelstation horen, staat er nu duidelijk **Geen verplaatsing nodig**, met uitleg hoe je verder kunt. Bij een gemengde selectie wordt aangegeven hoeveel aansluitingen al bij het doelstation horen en hoeveel werkelijk worden overgezet.
 
-## Snellere kaartopbouw en betrouwbare afronding
+Tijdens voorbereiding, automatische of handmatige clustering, projectherstel en een actieve clusterbewerking blijven het venster en de voortgang zichtbaar, ook na Escape of de sluitknop. Tijdens het rekenen kun je de stopknop gebruiken; tijdens het definitief opslaan wacht je tot de bewerking is afgerond. Een tweede start, wijzigingen in de plugininstellingen of Home-navigatie kunnen de actieve workflow niet doorkruisen. Na succes, een fout of annulering wordt de bediening hersteld.
 
-- Tijdens het samenstellen van de overzichtskaart wordt de volledige kaart niet meer na iedere laag opnieuw getekend. De expliciete tekenstappen voor kaartkader en legenda en de uiteindelijke export blijven aanwezig. De uitvoer behoudt **600 dpi**, achtergrond, kleuren, labels en stationstabel.
-- Voortgangsverversing van de interface wordt begrensd; actuele native Processing-voortgang, berichten en de eindmelding blijven beschikbaar. Informatieberichten zetten de voortgangsbalk niet meer terug naar het begin van de stap.
-- Annulering, mislukte tegelberekeningen en fouten bij het schrijven of definitief opslaan van BAG-/ontwerpstroomresultaten geven een duidelijke fout. Een onvolledig resultaat wordt niet meer als succesvol afgerond gemeld.
+## Instellingen opnieuw opslaan zonder dubbele plangebieden
 
-## Tests en meetgrenzen
+Een ongewijzigd plangebied wordt bij opnieuw opslaan hergebruikt. Zowel de gekozen broninhoud als de opgeslagen geometrieën en attributen worden gecontroleerd. Een andere selectie of gewijzigde vlakken krijgen een nieuwe kopie; bestaande bestanden en bronlagen blijven behouden. De keuze blijft bruikbaar nadat het QGIS-project opnieuw is geopend.
 
-Getest met echte **QGIS 3.40.6/PyQGIS en Qt**, plus de Den Dungen-testbestanden. Nieuwe regressies controleren netwerkcachehergebruik en -ongeldigheid, parallelle aanvragen, ruimtelijke pandkoppeling, aangepaste en onbekende aantallen aansluitingen, annulering, schrijffouten, voortgang en identieke kaartpixels. De bestaande Kader-, gas- en keuzeregels blijven onder regressiecontrole.
+Een lege vlakkenselectie geeft direct aan dat je vlakken moet selecteren of **Alleen geselecteerde vlakken** kunt uitzetten. Een onbruikbare ontwerpstroomkolom wordt vóór de clustering gemeld, met een herstelactie. Nederlandse stroomwaarden in tekstkolommen, zoals `7,5`, blijven toegestaan.
 
-De afzonderlijke berekeningstijden hierboven zijn geen belofte voor de volledige doorlooptijd op iedere computer. Downloads, datasetgrootte, beschikbare rekenkracht en exportkosten tellen afzonderlijk mee. De native tests draaien met Qt buiten beeld; een handmatige Windows/Citrix Desktop-test en een QGIS 4-test zijn voor deze release niet uitgevoerd.
+## Herstel van de kaartachtergrond
 
-[Volledige Den Dungen-meting, uitvoervergelijking en reproduceerbare testcommando's](https://github.com/LukaStuurman/Techbase-GEN-plugin/blob/v1.33.13/PERFORMANCE_1_33_13.md)
+Beschadigde opgeslagen OpenStreetMap-tegels worden opnieuw opgehaald. Downloads worden pas bewaard wanneer de volledige tegel leesbaar is; het vervangen gebeurt via een tijdelijk bestand. Een mislukte download kan daardoor geen blijvend beschadigde tegel achterlaten. Bij een volle of niet-schrijfbare cache kan een geldig opgehaalde tegel nog steeds voor de huidige kaart worden gebruikt.
 
-De automatische sleufaanpassing en regeluitleg bij clusterwijzigingen, de Scope-voorbereiding met aparte buurtgrens, de verwijderde DXF-schemastationskoppeling en de Lovion-fix blijven aanwezig.
+Geldige opgeslagen tegels worden hergebruikt. Kaartinhoud, kleuren, resolutie en export op 600 dpi blijven behouden.
+
+## Herhaaltests en grenzen
+
+De tests gebruiken echte QGIS 3.40.6/PyQGIS en Qt, plus kopieën van de Den Dungen-testbestanden. De testverantwoording bevat de volledige clusteringvergelijking, herhaalde bewerkingen met undo, blokkades en bewuste uitzonderingen, opnieuw opslaan en openen, gewijzigde brongeometrie en ontwerpstroomcontroles. De oorspronkelijke invoerbestanden worden met inhoudshashes bewaakt.
+
+Vier echte bewerkingsgevallen slagen: normaal overzetten, capaciteit met weigeren en bewust toestaan, een onbereikbare aansluiting en een gereserveerde sleufroute. Dezelfde geldige verhuizing is daarna driemaal in hetzelfde open project uitgevoerd en telkens exact teruggedraaid. Tien identieke plangebiedopslagen maken één kopie; een echte geometriewijziging maakt vervolgens een nieuwe kopie. Drie ontwerpstroomberekeningen gebruiken achtereenvolgens de oorspronkelijke huishoudentabel, een gewijzigde waarde en de oorspronkelijke tabel: na terugzetten zijn alle 2.763 uitvoerfeatures exact gelijk aan het begin. Alle 70 originele resultaat- en bronbestanden zijn ongewijzigd.
+
+Native vensterproeven draaien onder Linux met Qt buiten beeld. Ook de uitgepakte plugin wordt met de echte PyQGIS-runtime geladen, inclusief provider, dashboard en algoritmen. De afzonderlijke QGIS Desktop-applicatie start in deze omgeving niet: een minimale proef zonder plugin faalt al vóór uitvoering van het testscript. Een volledige Desktop-sessie, handmatige Windows/Citrix-test en QGIS 4-test zijn daarom geen gevalideerde onderdelen van deze release. Runtijden hangen af van dataset, computer, downloads en exports. Een koude kaartdownload wordt apart vermeld en telt niet mee in de gecontroleerde snelheidsvergelijking.
+
+De ontwerpstroomberekening gebruikt de verbeteringen uit v1.33.13; deze release introduceert daarvoor geen nieuwe rekenregels. Automatische sleufaanpassing, regeluitleg, Scope met buurtgrens, de verwijderde DXF-schemastationskoppeling en de Lovion-fix blijven behouden.
 
 ## Installatie
 
-Download **ls_netontwerp_wizard-1.33.13.zip** en installeer via **QGIS → Plugins → Plugins beheren en installeren → Installeren vanuit ZIP**. Herstart QGIS.
+Download **ls_netontwerp_wizard-1.33.14.zip** en installeer via **QGIS → Plugins → Plugins beheren en installeren → Installeren vanuit ZIP**. Herstart QGIS.
 
-[Vorige release v1.33.12](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.12)
+[Vorige release v1.33.13](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.13)

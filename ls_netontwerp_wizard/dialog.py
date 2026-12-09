@@ -9,6 +9,9 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QSettings, QTimer, Qt, QUrl
 from qgis.PyQt.QtGui import QColor, QFont, QIcon, QPixmap, QDesktopServices
 from qgis.PyQt.QtWidgets import (
+    QAbstractButton,
+    QAbstractItemView,
+    QAbstractSpinBox,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -31,6 +34,7 @@ from qgis.PyQt.QtWidgets import (
     QScrollArea,
     QSpinBox,
     QStackedWidget,
+    QTabBar,
     QTabWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -322,6 +326,8 @@ class LSNetontwerpDialog(QDialog):
         self.settings = QSettings()
         self.widgets = {}
         self._active_feedback = None
+        self._workflow_active = False
+        self._workflow_enabled_states = {}
         self.setStyleSheet(STYLE)
         self._build_ui()
         self._restore_settings()
@@ -875,6 +881,8 @@ class LSNetontwerpDialog(QDialog):
         return page
 
     def show_home_page(self):
+        if self._keep_open_while_busy():
+            return
         self.page_stack.setCurrentWidget(self.main_page)
         self.setWindowTitle("LS Netontwerp Wizard")
         if self.advanced_toggle.isChecked():
@@ -1049,13 +1057,13 @@ class LSNetontwerpDialog(QDialog):
             )
 
     def prepare_precluster_trenches(self):
-        if self._active_feedback is not None:
+        if self._operation_in_progress():
             return None
         self.show_network_page()
         return self.create_precluster_trench_layer()
 
     def create_precluster_trench_layer(self, _checked=False):
-        if self._active_feedback is not None:
+        if self._operation_in_progress():
             self._set_network_status("Wacht tot de lopende berekening is afgerond.", True)
             return None
         if not self._is_precluster_work_project():
@@ -1296,6 +1304,8 @@ class LSNetontwerpDialog(QDialog):
         return path if path.suffix.lower() in (".gpkg", ".shp") else None
 
     def run_area_simplification(self):
+        if self._operation_in_progress():
+            return
         areas = self._areas_selected_layer()
         connections = self._areas_selected_layer(True)
         if areas is None or connections is None:
@@ -1872,6 +1882,8 @@ class LSNetontwerpDialog(QDialog):
                 self.iface.mapCanvas().refresh()
 
     def run_route_refresh(self, selected_only=False):
+        if self._operation_in_progress():
+            return
         if self._is_precluster_work_project():
             self._set_network_status(
                 "Clusterroutes verversen kan zodra de clustering is gemaakt. "
@@ -1977,6 +1989,8 @@ class LSNetontwerpDialog(QDialog):
                 self.iface.mapCanvas().refresh()
 
     def show_manual_page(self, unrestricted=False):
+        if self._operation_in_progress():
+            return
         if unrestricted:
             return self._show_classic_manual_page(unrestricted)
         self.cluster_management_page.refresh()
@@ -2929,7 +2943,9 @@ class LSNetontwerpDialog(QDialog):
 
     def _refresh_zero_current_count(self):
         if hasattr(self, "zero_current_page"):
-            return self.zero_current_page.refresh()
+            count = self.zero_current_page.refresh()
+            self._set_workflow_enabled(self.edit_zero_current_button, count > 0)
+            return count
         return 0
 
     def _workflow_field_defaults(self):
@@ -3934,7 +3950,7 @@ class LSNetontwerpDialog(QDialog):
         self.setWindowTitle("LS Netontwerp Wizard – stationskoppeling")
 
     def show_scope_page(self):
-        if self._active_feedback is not None:
+        if self._operation_in_progress():
             return
         self.scope_page.refresh()
         self.page_stack.setCurrentWidget(self.scope_page)
@@ -4095,6 +4111,8 @@ class LSNetontwerpDialog(QDialog):
         self._run_station_operation(False)
 
     def run_station_delete(self):
+        if self._operation_in_progress():
+            return
         layer = self._layer_from_combo(self.station_layer_combo)
         count = len(layer.selectedFeatureIds()) if layer is not None else 0
         if count < 1:
@@ -4119,6 +4137,8 @@ class LSNetontwerpDialog(QDialog):
             self._run_station_operation(True)
 
     def _run_station_operation(self, deleting):
+        if self._operation_in_progress():
+            return
         layer = self._layer_from_combo(self.station_layer_combo)
         if layer is None or not layer.isValid():
             self._set_page_status(
@@ -4193,6 +4213,8 @@ class LSNetontwerpDialog(QDialog):
             self._refresh_station_selection_status(False)
 
     def run_value_edit(self):
+        if self._operation_in_progress():
+            return
         layer = self._layer_from_combo(self.value_layer_combo)
         if layer is None:
             self._set_page_status(
@@ -4281,6 +4303,8 @@ class LSNetontwerpDialog(QDialog):
             self._refresh_value_selection_status(False)
 
     def run_housing_edit(self):
+        if self._operation_in_progress():
+            return
         housing = self._layer_from_combo(self.housing_layer_combo)
         points = self._layer_from_combo(self.housing_points_combo)
         if housing is None or points is None:
@@ -4388,7 +4412,7 @@ class LSNetontwerpDialog(QDialog):
 
     def run_manual_correction(self):
         """Run the correction without opening QGIS' Processing dialog."""
-        if getattr(self, "_active_feedback", None) is not None:
+        if self._operation_in_progress():
             return
         self._refresh_manual_selection_status()
         layers = {
@@ -4584,6 +4608,124 @@ class LSNetontwerpDialog(QDialog):
         self.progress_summary.setText("Annuleren zodra de huidige bewerking stopt…")
         self.progress_cancel_button.setEnabled(False)
 
+    def _operation_in_progress(self):
+        editor = getattr(self, "_dashboard_visual_cluster_dialog", None)
+        guide = getattr(editor, "guide", None)
+        management = getattr(self, "cluster_management_page", None)
+        return bool(
+            self._workflow_active
+            or self._active_feedback is not None
+            or (guide is not None and guide.busy)
+            or (management is not None and management.feedback is not None)
+        )
+
+    def _run_workflow_operation(self, callback):
+        """Keep a single workflow active, including event-driven UI callbacks."""
+        if self._operation_in_progress():
+            return
+        # Reserve the operation before any processEvents, project replacement,
+        # validation dialog or subclass precheck can dispatch another click.
+        self._workflow_active = True
+        sync_timer = None
+        resume_sync = False
+        try:
+            sync_timer = getattr(self, "_dashboard_sync_timer", None)
+            resume_sync = sync_timer is not None and sync_timer.isActive()
+            if resume_sync:
+                # The dashboard periodically enables its mirrors, even when the
+                # hidden source button is disabled. Pause that during a workflow.
+                sync_timer.stop()
+            try:
+                force_disabled = Qt.WidgetAttribute.WA_ForceDisabled
+            except AttributeError:
+                force_disabled = Qt.WA_ForceDisabled
+            keep_enabled = {
+                self.progress_cancel_button,
+                self.progress_details_toggle,
+                self.info_button,
+            }
+            controls = (QAbstractButton, QAbstractItemView, QAbstractSpinBox,
+                        QComboBox, QLineEdit, QTabBar)
+            # Preserve explicit flags, not inherited disabled states of e.g. a
+            # combo's line editor. Otherwise a later enabled parent stays unusable.
+            self._workflow_enabled_states = {
+                widget: not widget.testAttribute(force_disabled)
+                for widget in self.findChildren(QWidget)
+                if widget not in keep_enabled and (
+                    isinstance(widget, controls)
+                    or isinstance(widget, QGroupBox) and widget.isCheckable()
+                    or isinstance(widget, (QTextEdit, QPlainTextEdit)) and not widget.isReadOnly()
+                )
+            }
+            for widget in self._workflow_enabled_states:
+                widget.setEnabled(False)
+            return callback()
+        finally:
+            try:
+                for widget, enabled in self._workflow_enabled_states.items():
+                    if not sip.isdeleted(widget):
+                        widget.setEnabled(enabled)
+            finally:
+                self._workflow_enabled_states = {}
+                self._workflow_active = False
+                if resume_sync:
+                    try:
+                        self._sync_dashboard_buttons()
+                    finally:
+                        sync_timer.start()
+
+    def _set_workflow_enabled(self, widget, enabled):
+        """Queue deliberate post-success availability until the workflow ends."""
+        if self._workflow_active:
+            self._workflow_enabled_states[widget] = bool(enabled)
+            widget.setEnabled(False)
+        else:
+            widget.setEnabled(enabled)
+
+    def _keep_open_while_busy(self):
+        editor = getattr(self, "_dashboard_visual_cluster_dialog", None)
+        if editor is not None and editor._keep_open_while_busy():
+            self.page_stack.setCurrentWidget(editor)
+            return True
+        management = getattr(self, "cluster_management_page", None)
+        if management is not None and management.feedback is not None:
+            management.status.setText(
+                "De bewerking loopt nog. Gebruik Bewerking stoppen om te annuleren; "
+                "sluit daarna dit venster."
+            )
+            self.page_stack.setCurrentWidget(management)
+            return True
+        if self._active_feedback is not None:
+            self.status_label.setText("De bewerking loopt nog. Wacht tot deze is afgerond voordat je dit venster sluit.")
+            if self.page_stack.currentWidget() is self.manual_page:
+                self.manual_progress_summary.setText(
+                    "De correctie loopt nog. Gebruik Annuleren om te stoppen; sluit daarna dit venster."
+                )
+            return True
+        if self._workflow_active:
+            if getattr(self, "_progress_cancel_requested", False):
+                message = "De annulering wordt verwerkt. Wacht tot de berekening is gestopt voordat je dit venster sluit."
+            elif not self.progress_group.isHidden() and not self.progress_cancel_button.isHidden():
+                message = "De berekening loopt nog. Gebruik de stopknop naast de voortgang; sluit daarna dit venster."
+            else:
+                message = "De bewerking wordt afgerond. Wacht tot deze klaar is voordat je dit venster sluit."
+            self.progress_summary.setText(message)
+            self.progress_summary.setToolTip(message)
+            self.status_label.setText(message)
+            return True
+        return False
+
+    def reject(self):
+        # Escape calls reject directly, without passing through closeEvent.
+        if not self._keep_open_while_busy():
+            super().reject()
+
+    def closeEvent(self, event):
+        if self._keep_open_while_busy():
+            event.ignore()
+            return
+        super().closeEvent(event)
+
     @staticmethod
     def _short_progress_message(message):
         text = " ".join(str(message).split())
@@ -4628,6 +4770,9 @@ class LSNetontwerpDialog(QDialog):
         QApplication.processEvents()
 
     def run_preparation(self):
+        return self._run_workflow_operation(self._run_preparation)
+
+    def _run_preparation(self):
         values = self.values()
         missing = [
             label
@@ -4663,9 +4808,6 @@ class LSNetontwerpDialog(QDialog):
             if created is False:
                 return
         update = self._make_progress("Workflow voorbereiden…")
-        self.run_button.setEnabled(False)
-        self.station_names_button.setEnabled(False)
-        self.new_buildings_button.setEnabled(False)
 
         try:
             from .workflow import WorkflowRunner
@@ -4678,12 +4820,10 @@ class LSNetontwerpDialog(QDialog):
         else:
             self._finish_progress(55)
             self.prepared_state = state
-            self.edit_values_button.setEnabled(True)
-            self.edit_housing_button.setEnabled(True)
-            self.edit_stations_button.setEnabled(True)
-            self.station_names_button.setEnabled(True)
-            self.new_buildings_button.setEnabled(True)
-            self.cluster_button.setEnabled(True)
+            for button in (self.edit_values_button, self.edit_housing_button,
+                           self.edit_stations_button, self.station_names_button,
+                           self.new_buildings_button, self.cluster_button):
+                self._set_workflow_enabled(button, True)
             review_layer = next(
                 (
                     layer
@@ -4755,10 +4895,10 @@ class LSNetontwerpDialog(QDialog):
             QMessageBox.information(self, "Ontwerpstroom controleren", info_message)
             if zero_count:
                 self.show_zero_current_page(select_first=True)
-        finally:
-            self.run_button.setEnabled(True)
 
     def open_clustering_options(self):
+        if self._operation_in_progress():
+            return
         if not self.prepared_state:
             self._restore_prepared_state()
         if not self.prepared_state:
@@ -4774,6 +4914,9 @@ class LSNetontwerpDialog(QDialog):
             QMessageBox.critical(self, "Clusteringinstellingen", str(exc))
 
     def run_clustering(self):
+        return self._run_workflow_operation(self._run_clustering)
+
+    def _run_clustering(self):
         if not self.prepared_state:
             QMessageBox.warning(
                 self,
@@ -4785,13 +4928,6 @@ class LSNetontwerpDialog(QDialog):
         self.clustering_issue_group.hide()
         diagnostic_root = Path(self.prepared_state["clustering_dir"])
         previous_reports = set(diagnostic_root.glob("controle_*"))
-        self.run_button.setEnabled(False)
-        self.edit_values_button.setEnabled(False)
-        self.edit_housing_button.setEnabled(False)
-        self.edit_stations_button.setEnabled(False)
-        self.station_names_button.setEnabled(False)
-        self.new_buildings_button.setEnabled(False)
-        self.cluster_button.setEnabled(False)
         try:
             from .workflow import WorkflowRunner
 
@@ -4805,18 +4941,12 @@ class LSNetontwerpDialog(QDialog):
             self._show_clustering_diagnostic(exc, new_root, previous_reports if new_root == diagnostic_root else ())
             QMessageBox.critical(self, "Clustering niet afgerond — invoer behouden", str(exc))
             self.status_label.setText("Clustering niet afgerond. Bekijk de uitleg en het controleproject in de uitvoermap.")
-            self.edit_values_button.setEnabled(True)
-            self.edit_housing_button.setEnabled(True)
-            self.edit_stations_button.setEnabled(True)
-            self.station_names_button.setEnabled(True)
-            self.new_buildings_button.setEnabled(True)
-            self.cluster_button.setEnabled(True)
         else:
             self._finish_progress(100)
             self.status_label.setText(("Gereed: " if result.get("presentation_complete") else "Berekening gereed; presentatie onvolledig: ") + result["clustering_dir"])
-            self.cluster_button.setEnabled(True)
-            self.station_names_button.setEnabled(False)
-            self.new_buildings_button.setEnabled(False)
+            self._set_workflow_enabled(self.cluster_button, True)
+            self._set_workflow_enabled(self.station_names_button, False)
+            self._set_workflow_enabled(self.new_buildings_button, False)
             QMessageBox.information(
                 self,
                 ("LS-netontwerp gereed" if result.get("presentation_complete") else "Clustering berekend — presentatie onvolledig") + (" — met waarschuwingen" if result.get("warnings") else ""),
@@ -4830,8 +4960,6 @@ class LSNetontwerpDialog(QDialog):
                 f"Resultaatmap:\n{result['clustering_dir']}\n\n"
                 f"QGIS-project:\n{result['project']}",
             )
-        finally:
-            self.run_button.setEnabled(True)
 
     def _show_clustering_diagnostic(self, error, root, previous_reports=()):
         from .clustering_diagnostics import explain_failure
@@ -4840,8 +4968,8 @@ class LSNetontwerpDialog(QDialog):
         summary, action = explain_failure(error)
         self.clustering_issue_label.setText(summary + " " + action)
         folder = self._clustering_diagnostic_folder
-        self.open_diagnostics_button.setEnabled(folder is not None)
-        self.open_control_project_button.setEnabled(folder is not None and (folder / "controleproject.qgz").exists())
+        self._set_workflow_enabled(self.open_diagnostics_button, folder is not None)
+        self._set_workflow_enabled(self.open_control_project_button, folder is not None and (folder / "controleproject.qgz").exists())
         self.clustering_issue_group.show()
         QApplication.processEvents()
         for scroll in self.main_page.findChildren(QScrollArea):
@@ -4860,6 +4988,8 @@ class LSNetontwerpDialog(QDialog):
             drawing.cancel()
 
     def _network_repair_action(self, action):
+        if self._operation_in_progress():
+            return
         try:
             from .network_repair import RepairDrawing
             if not hasattr(self,'_repair_drawing'):self._repair_drawing=RepairDrawing(self)

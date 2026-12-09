@@ -1,0 +1,1570 @@
+{
+  "release": "1.33.14",
+  "base_release": "1.33.13",
+  "base_commit": "4d89bd8ad5b31f8c061aec6a8dc518e25611a51f",
+  "validation_date_europe_amsterdam": "2026-12-09",
+  "status": "native_integration_passed_desktop_environment_blocked",
+  "runtime": {
+    "qgis": "3.40.6-Bratislava",
+    "python": "3.13.5 (main, Aug 10 2026, 12:06:59) [GCC 14.2.0]",
+    "qt_platform": "offscreen"
+  },
+  "fixture": {
+    "name": "Den Dungen",
+    "connections": 2763,
+    "stations": 63,
+    "sum_current_a": 26206.2,
+    "input_file_hashes": {
+      "import_gpkg": {
+        "file": "01_gen_import.gpkg",
+        "sha256": "93894bfdcbd704b39f310702a218d5bd4453fda9aee5b1fb77f578c04ae800b2"
+      },
+      "housing_gpkg": {
+        "file": "03_woningtypen.gpkg",
+        "sha256": "42e0e221e101003157170da7a829cf79589d5c25999e1355c9f9318333b86793"
+      },
+      "points_gpkg": {
+        "file": "04_ls_aansluitingen.gpkg",
+        "sha256": "dcb5898f66390f0514cf249ab7a774f7c63b57ec395e95cc3041261de119ced1"
+      },
+      "plan_gpkg": {
+        "file": "generated_test_scope.gpkg",
+        "sha256": "7294ab2e9f832e3c43e7fa3f57cd34b73cfa23b528ce64ca12840678ca843307"
+      }
+    },
+    "source_result_file_count": 70,
+    "original_qgz_never_opened": true,
+    "fresh_independent_copies_for_every_full_run": true
+  },
+  "protocol": {
+    "sequence": "baseline warm full clustering; candidate warm full clustering; candidate repeat, each in a fresh process",
+    "no_concurrent_heavy_tests_during_timing_runs": true,
+    "thread_budget": 4,
+    "full_timing_scope": "WorkflowRunner.cluster from identical prepared inputs, including normal optimization, layouts and QGZ/PDF/PNG exports; import, current preparation, live BAG fetch and independent post-run verification excluded",
+    "all_full_runs_use_same_low_overhead_observational_wrappers": true,
+    "solver_timing_scope": "isolated actual captured Den Dungen solver; fresh processes, no profiler",
+    "performance_claim_scope": "this dataset, runtime and cache state; one warm baseline and two candidate full runs, no claim of general statistical significance",
+    "edit_timing_scope": "functional evidence only; short package UI checks may run concurrently, no old/new performance comparison",
+    "undo_equivalence": "semantic equality of every feature table schema, row IDs, all attributes and normalized geometries; not SQLite/GPKG file bytes"
+  },
+  "full_cluster_runs": [
+    {
+      "status": "passed",
+      "elapsed_seconds": 185.89598075100002,
+      "qgis": "3.40.6-Bratislava",
+      "threads": 4,
+      "input_mode": "copied prepared inputs and cached BAG; default new work Scope",
+      "observational_timers": true,
+      "validation": {
+        "connections": 2763,
+        "stations": 63,
+        "sum_current_a": 26206.2,
+        "max_route_m": 783.2503132183176,
+        "max_utilization_percent": 99.77400000000003,
+        "unique_source_ids": true,
+        "capacity_limits_passed": true,
+        "source_ids_currents_assets_and_geometry_preserved": true,
+        "route_limits_passed": true,
+        "all_vector_layers_valid": true,
+        "layouts": [
+          "Clustering overzicht",
+          "Scope"
+        ]
+      },
+      "network_validation": {
+        "connections_checked": 2763,
+        "unreachable": [],
+        "shared_route_m": 0.0,
+        "route_outside_network_m": 0.0,
+        "method": "independent graphs from stored route vertices; station anchors and original snap distances"
+      },
+      "original_files_checked": 70,
+      "original_files_unchanged": true,
+      "product_code_unchanged_during_run": true,
+      "osm_cache_before": {
+        "tiles": 324,
+        "content_signature": "dd9cd16059edbe846a7af23d319a737c518bba4558d1b4d28be0b6f744d7d785"
+      },
+      "osm_cache_after": {
+        "tiles": 324,
+        "content_signature": "dd9cd16059edbe846a7af23d319a737c518bba4558d1b4d28be0b6f744d7d785"
+      },
+      "progress_callback_calls": 246,
+      "name": "final_baseline_workflow",
+      "report_path": "final_baseline_workflow/report.json",
+      "functions": {
+        "processing.input_snapshots": {
+          "calls": 9,
+          "seconds": 1.177444530999992,
+          "max_seconds": 0.4568022400001155
+        },
+        "extract_design_current": {
+          "calls": 1,
+          "seconds": 0.06504347499981122,
+          "max_seconds": 0.06504347499981122
+        },
+        "make_equipment_network_links": {
+          "calls": 1,
+          "seconds": 0.06687920199988184,
+          "max_seconds": 0.06687920199988184
+        },
+        "make_apartment_trenches": {
+          "calls": 1,
+          "seconds": 0.4024668929998825,
+          "max_seconds": 0.4024668929998825
+        },
+        "make_missing_connection_links": {
+          "calls": 1,
+          "seconds": 0.4339138630000434,
+          "max_seconds": 0.4339138630000434
+        },
+        "node_cable_network": {
+          "calls": 1,
+          "seconds": 2.188625104000039,
+          "max_seconds": 2.188625104000039
+        },
+        "build_network": {
+          "calls": 1,
+          "seconds": 4.082545215999971,
+          "max_seconds": 4.082545215999971
+        },
+        "optimized.dijkstra": {
+          "calls": 41,
+          "seconds": 1.4409711910004717,
+          "max_seconds": 0.45951633499998934,
+          "source_rows": 177
+        },
+        "network_distance_matrix": {
+          "calls": 521,
+          "seconds": 6.72261629700256,
+          "max_seconds": 0.4627455350000673
+        },
+        "solve_greedy_voronoi_connected_assignment": {
+          "calls": 1,
+          "seconds": 130.46829489900006,
+          "max_seconds": 130.46829489900006
+        },
+        "build_exclusive_routes": {
+          "calls": 1,
+          "seconds": 1.7530211879998205,
+          "max_seconds": 1.7530211879998205
+        },
+        "transfer_unanchored_area_fragments": {
+          "calls": 1,
+          "seconds": 1.8398000065644737e-05,
+          "max_seconds": 1.8398000065644737e-05
+        },
+        "partition_cluster_overlaps": {
+          "calls": 1,
+          "seconds": 0.752757832000043,
+          "max_seconds": 0.752757832000043
+        },
+        "make_cable_based_cluster_polygons": {
+          "calls": 1,
+          "seconds": 5.760649482999952,
+          "max_seconds": 5.760649482999952
+        },
+        "write_layers": {
+          "calls": 1,
+          "seconds": 0.6364083739999842,
+          "max_seconds": 0.6364083739999842
+        },
+        "osm_tile_background": {
+          "calls": 1,
+          "seconds": 0.7720297349999328,
+          "max_seconds": 0.7720297349999328
+        },
+        "make_map": {
+          "calls": 1,
+          "seconds": 25.418953427000133,
+          "max_seconds": 25.418953427000133
+        },
+        "main": {
+          "calls": 1,
+          "seconds": 179.29986664000012,
+          "max_seconds": 179.29986664000012
+        },
+        "processing.project_exports": {
+          "calls": 1,
+          "seconds": 2.820068626999955,
+          "max_seconds": 2.820068626999955
+        }
+      },
+      "export_paths": {
+        "result_dir": "/workspace/scratch/297d0fa074e3/validation_usability/final_baseline_workflow",
+        "project": "/workspace/scratch/297d0fa074e3/validation_usability/final_baseline_workflow/05_clustering/clustering_ontwerp.qgz",
+        "geopackage": "/workspace/scratch/297d0fa074e3/validation_usability/final_baseline_workflow/05_clustering/clustering_ontwerp.gpkg",
+        "pdf": "/workspace/scratch/297d0fa074e3/validation_usability/final_baseline_workflow/05_clustering/clustering_overzicht.pdf",
+        "png": "/workspace/scratch/297d0fa074e3/validation_usability/final_baseline_workflow/05_clustering/clustering_overzicht.png",
+        "warnings": [],
+        "presentation_complete": true,
+        "clustering_dir": "/workspace/scratch/297d0fa074e3/validation_usability/final_baseline_workflow/05_clustering"
+      },
+      "code_matches_final_freeze": false
+    },
+    {
+      "status": "passed",
+      "elapsed_seconds": 101.81987899199999,
+      "qgis": "3.40.6-Bratislava",
+      "threads": 4,
+      "input_mode": "copied prepared inputs and cached BAG; default new work Scope",
+      "observational_timers": true,
+      "validation": {
+        "connections": 2763,
+        "stations": 63,
+        "sum_current_a": 26206.2,
+        "max_route_m": 783.2503132183176,
+        "max_utilization_percent": 99.77400000000003,
+        "unique_source_ids": true,
+        "capacity_limits_passed": true,
+        "source_ids_currents_assets_and_geometry_preserved": true,
+        "route_limits_passed": true,
+        "all_vector_layers_valid": true,
+        "layouts": [
+          "Clustering overzicht",
+          "Scope"
+        ]
+      },
+      "network_validation": {
+        "connections_checked": 2763,
+        "unreachable": [],
+        "shared_route_m": 0.0,
+        "route_outside_network_m": 0.0,
+        "method": "independent graphs from stored route vertices; station anchors and original snap distances"
+      },
+      "original_files_checked": 70,
+      "original_files_unchanged": true,
+      "product_code_unchanged_during_run": true,
+      "osm_cache_before": {
+        "tiles": 324,
+        "content_signature": "dd9cd16059edbe846a7af23d319a737c518bba4558d1b4d28be0b6f744d7d785"
+      },
+      "osm_cache_after": {
+        "tiles": 324,
+        "content_signature": "dd9cd16059edbe846a7af23d319a737c518bba4558d1b4d28be0b6f744d7d785"
+      },
+      "progress_callback_calls": 324,
+      "name": "final_candidate_workflow",
+      "report_path": "final_candidate_workflow/report.json",
+      "functions": {
+        "processing.input_snapshots": {
+          "calls": 9,
+          "seconds": 1.2620898360000865,
+          "max_seconds": 0.4993472040000597
+        },
+        "extract_design_current": {
+          "calls": 1,
+          "seconds": 0.06608211200000369,
+          "max_seconds": 0.06608211200000369
+        },
+        "make_equipment_network_links": {
+          "calls": 1,
+          "seconds": 0.0659952380001414,
+          "max_seconds": 0.0659952380001414
+        },
+        "make_apartment_trenches": {
+          "calls": 1,
+          "seconds": 0.27024935000008554,
+          "max_seconds": 0.27024935000008554
+        },
+        "make_missing_connection_links": {
+          "calls": 1,
+          "seconds": 0.26806400999998914,
+          "max_seconds": 0.26806400999998914
+        },
+        "node_cable_network": {
+          "calls": 1,
+          "seconds": 2.424627336999947,
+          "max_seconds": 2.424627336999947
+        },
+        "build_network": {
+          "calls": 1,
+          "seconds": 3.4720633389999875,
+          "max_seconds": 3.4720633389999875
+        },
+        "optimized.dijkstra": {
+          "calls": 41,
+          "seconds": 1.7010978289999912,
+          "max_seconds": 0.48564763299987135,
+          "source_rows": 177
+        },
+        "network_distance_matrix": {
+          "calls": 521,
+          "seconds": 2.7335685970019767,
+          "max_seconds": 0.38878762099989217
+        },
+        "solve_greedy_voronoi_connected_assignment": {
+          "calls": 1,
+          "seconds": 40.94676937100007,
+          "max_seconds": 40.94676937100007
+        },
+        "build_exclusive_routes": {
+          "calls": 1,
+          "seconds": 1.7999039220001123,
+          "max_seconds": 1.7999039220001123
+        },
+        "transfer_unanchored_area_fragments": {
+          "calls": 1,
+          "seconds": 8.706599987817754e-05,
+          "max_seconds": 8.706599987817754e-05
+        },
+        "partition_cluster_overlaps": {
+          "calls": 1,
+          "seconds": 0.8180670279998594,
+          "max_seconds": 0.8180670279998594
+        },
+        "make_cable_based_cluster_polygons": {
+          "calls": 1,
+          "seconds": 5.8339414600000055,
+          "max_seconds": 5.8339414600000055
+        },
+        "write_layers": {
+          "calls": 1,
+          "seconds": 0.5809834239998963,
+          "max_seconds": 0.5809834239998963
+        },
+        "osm_tile_background": {
+          "calls": 1,
+          "seconds": 0.7156311129999722,
+          "max_seconds": 0.7156311129999722
+        },
+        "make_map": {
+          "calls": 1,
+          "seconds": 31.04257418500015,
+          "max_seconds": 31.04257418500015
+        },
+        "main": {
+          "calls": 1,
+          "seconds": 95.04874751600005,
+          "max_seconds": 95.04874751600005
+        },
+        "processing.project_exports": {
+          "calls": 1,
+          "seconds": 2.8698702149999917,
+          "max_seconds": 2.8698702149999917
+        }
+      },
+      "export_paths": {
+        "result_dir": "/workspace/scratch/297d0fa074e3/validation_usability/final_candidate_workflow",
+        "project": "/workspace/scratch/297d0fa074e3/validation_usability/final_candidate_workflow/05_clustering/clustering_ontwerp.qgz",
+        "geopackage": "/workspace/scratch/297d0fa074e3/validation_usability/final_candidate_workflow/05_clustering/clustering_ontwerp.gpkg",
+        "pdf": "/workspace/scratch/297d0fa074e3/validation_usability/final_candidate_workflow/05_clustering/clustering_overzicht.pdf",
+        "png": "/workspace/scratch/297d0fa074e3/validation_usability/final_candidate_workflow/05_clustering/clustering_overzicht.png",
+        "warnings": [],
+        "presentation_complete": true,
+        "clustering_dir": "/workspace/scratch/297d0fa074e3/validation_usability/final_candidate_workflow/05_clustering"
+      },
+      "code_matches_final_freeze": true,
+      "comparison": {
+        "equal": true,
+        "different_tables": [],
+        "tables": {
+          "aangevulde_aansluitkabels": 1,
+          "aansluitingen_geclusterd": 2763,
+          "bag_panden_appartementen": 11,
+          "cluster_kabelroutes": 63,
+          "clustergebieden": 63,
+          "flatkasten": 19,
+          "inpandige_appartementssleuven": 127,
+          "interne_netkoppelingen": 148,
+          "originele_aansluitkabels": 4678,
+          "originele_ls_kabels": 1721,
+          "plangebied": 1,
+          "sleuven_genood": 12275,
+          "stationomtrekken": 31,
+          "stations_ontwerp": 63,
+          "verdeelkasten": 48
+        },
+        "comparison": "every feature table: exact schema, row IDs, all attributes and geometry bytes"
+      },
+      "map_comparison": {
+        "equal": true,
+        "baseline": {
+          "size": [
+            8823,
+            6583
+          ],
+          "dpi": [
+            599.9988,
+            599.9988
+          ],
+          "rgba_pixel_sha256": "42070aa1b7b3993b5810e73cd32d9a1efa1e5534f8da319793b3cb59857301a0"
+        },
+        "candidate": {
+          "size": [
+            8823,
+            6583
+          ],
+          "dpi": [
+            599.9988,
+            599.9988
+          ],
+          "rgba_pixel_sha256": "42070aa1b7b3993b5810e73cd32d9a1efa1e5534f8da319793b3cb59857301a0"
+        },
+        "comparison": "every decoded RGBA pixel, image dimensions and DPI"
+      }
+    },
+    {
+      "status": "passed",
+      "elapsed_seconds": 85.98172384399982,
+      "qgis": "3.40.6-Bratislava",
+      "threads": 4,
+      "input_mode": "copied prepared inputs and cached BAG; default new work Scope",
+      "observational_timers": true,
+      "validation": {
+        "connections": 2763,
+        "stations": 63,
+        "sum_current_a": 26206.2,
+        "max_route_m": 783.2503132183176,
+        "max_utilization_percent": 99.77400000000003,
+        "unique_source_ids": true,
+        "capacity_limits_passed": true,
+        "source_ids_currents_assets_and_geometry_preserved": true,
+        "route_limits_passed": true,
+        "all_vector_layers_valid": true,
+        "layouts": [
+          "Clustering overzicht",
+          "Scope"
+        ]
+      },
+      "network_validation": {
+        "connections_checked": 2763,
+        "unreachable": [],
+        "shared_route_m": 0.0,
+        "route_outside_network_m": 0.0,
+        "method": "independent graphs from stored route vertices; station anchors and original snap distances"
+      },
+      "original_files_checked": 70,
+      "original_files_unchanged": true,
+      "product_code_unchanged_during_run": true,
+      "osm_cache_before": {
+        "tiles": 324,
+        "content_signature": "dd9cd16059edbe846a7af23d319a737c518bba4558d1b4d28be0b6f744d7d785"
+      },
+      "osm_cache_after": {
+        "tiles": 324,
+        "content_signature": "dd9cd16059edbe846a7af23d319a737c518bba4558d1b4d28be0b6f744d7d785"
+      },
+      "progress_callback_calls": 322,
+      "name": "final_candidate_repeat",
+      "report_path": "final_candidate_repeat/report.json",
+      "functions": {
+        "processing.input_snapshots": {
+          "calls": 9,
+          "seconds": 1.1167765019999933,
+          "max_seconds": 0.4434625569999753
+        },
+        "extract_design_current": {
+          "calls": 1,
+          "seconds": 0.06439804400019966,
+          "max_seconds": 0.06439804400019966
+        },
+        "make_equipment_network_links": {
+          "calls": 1,
+          "seconds": 0.054874015999985204,
+          "max_seconds": 0.054874015999985204
+        },
+        "make_apartment_trenches": {
+          "calls": 1,
+          "seconds": 0.2518724869999005,
+          "max_seconds": 0.2518724869999005
+        },
+        "make_missing_connection_links": {
+          "calls": 1,
+          "seconds": 0.2509013460000915,
+          "max_seconds": 0.2509013460000915
+        },
+        "node_cable_network": {
+          "calls": 1,
+          "seconds": 2.198271737999903,
+          "max_seconds": 2.198271737999903
+        },
+        "build_network": {
+          "calls": 1,
+          "seconds": 2.616116707000174,
+          "max_seconds": 2.616116707000174
+        },
+        "optimized.dijkstra": {
+          "calls": 41,
+          "seconds": 1.3080005349995645,
+          "max_seconds": 0.4136413039998388,
+          "source_rows": 177
+        },
+        "network_distance_matrix": {
+          "calls": 521,
+          "seconds": 2.0988408260020606,
+          "max_seconds": 0.3672459520000757
+        },
+        "solve_greedy_voronoi_connected_assignment": {
+          "calls": 1,
+          "seconds": 35.21458159400004,
+          "max_seconds": 35.21458159400004
+        },
+        "build_exclusive_routes": {
+          "calls": 1,
+          "seconds": 1.611766242000158,
+          "max_seconds": 1.611766242000158
+        },
+        "transfer_unanchored_area_fragments": {
+          "calls": 1,
+          "seconds": 1.840699997046613e-05,
+          "max_seconds": 1.840699997046613e-05
+        },
+        "partition_cluster_overlaps": {
+          "calls": 1,
+          "seconds": 0.7656218429999626,
+          "max_seconds": 0.7656218429999626
+        },
+        "make_cable_based_cluster_polygons": {
+          "calls": 1,
+          "seconds": 5.310468277999917,
+          "max_seconds": 5.310468277999917
+        },
+        "write_layers": {
+          "calls": 1,
+          "seconds": 0.5280142120000164,
+          "max_seconds": 0.5280142120000164
+        },
+        "osm_tile_background": {
+          "calls": 1,
+          "seconds": 0.6841932410000027,
+          "max_seconds": 0.6841932410000027
+        },
+        "make_map": {
+          "calls": 1,
+          "seconds": 24.12316789500005,
+          "max_seconds": 24.12316789500005
+        },
+        "main": {
+          "calls": 1,
+          "seconds": 79.75684762599985,
+          "max_seconds": 79.75684762599985
+        },
+        "processing.project_exports": {
+          "calls": 1,
+          "seconds": 2.7090749270000742,
+          "max_seconds": 2.7090749270000742
+        }
+      },
+      "export_paths": {
+        "result_dir": "/workspace/scratch/297d0fa074e3/validation_usability/final_candidate_repeat",
+        "project": "/workspace/scratch/297d0fa074e3/validation_usability/final_candidate_repeat/05_clustering/clustering_ontwerp.qgz",
+        "geopackage": "/workspace/scratch/297d0fa074e3/validation_usability/final_candidate_repeat/05_clustering/clustering_ontwerp.gpkg",
+        "pdf": "/workspace/scratch/297d0fa074e3/validation_usability/final_candidate_repeat/05_clustering/clustering_overzicht.pdf",
+        "png": "/workspace/scratch/297d0fa074e3/validation_usability/final_candidate_repeat/05_clustering/clustering_overzicht.png",
+        "warnings": [],
+        "presentation_complete": true,
+        "clustering_dir": "/workspace/scratch/297d0fa074e3/validation_usability/final_candidate_repeat/05_clustering"
+      },
+      "code_matches_final_freeze": true,
+      "comparison": {
+        "equal": true,
+        "different_tables": [],
+        "tables": {
+          "aangevulde_aansluitkabels": 1,
+          "aansluitingen_geclusterd": 2763,
+          "bag_panden_appartementen": 11,
+          "cluster_kabelroutes": 63,
+          "clustergebieden": 63,
+          "flatkasten": 19,
+          "inpandige_appartementssleuven": 127,
+          "interne_netkoppelingen": 148,
+          "originele_aansluitkabels": 4678,
+          "originele_ls_kabels": 1721,
+          "plangebied": 1,
+          "sleuven_genood": 12275,
+          "stationomtrekken": 31,
+          "stations_ontwerp": 63,
+          "verdeelkasten": 48
+        },
+        "comparison": "every feature table: exact schema, row IDs, all attributes and geometry bytes"
+      },
+      "map_comparison": {
+        "equal": true,
+        "baseline": {
+          "size": [
+            8823,
+            6583
+          ],
+          "dpi": [
+            599.9988,
+            599.9988
+          ],
+          "rgba_pixel_sha256": "42070aa1b7b3993b5810e73cd32d9a1efa1e5534f8da319793b3cb59857301a0"
+        },
+        "candidate": {
+          "size": [
+            8823,
+            6583
+          ],
+          "dpi": [
+            599.9988,
+            599.9988
+          ],
+          "rgba_pixel_sha256": "42070aa1b7b3993b5810e73cd32d9a1efa1e5534f8da319793b3cb59857301a0"
+        },
+        "comparison": "every decoded RGBA pixel, image dimensions and DPI"
+      }
+    }
+  ],
+  "full_cluster_comparison": {
+    "baseline_seconds": 185.89598075100002,
+    "candidate_seconds": [
+      101.81987899199999,
+      85.98172384399982
+    ],
+    "candidate_mean_seconds": 93.9008014179999,
+    "mean_time_reduction_percent": 49.487449358156844,
+    "mean_speedup": 1.9797060082957452,
+    "all_fifteen_feature_tables_exact": true,
+    "all_decoded_600dpi_png_pixels_exact": true
+  },
+  "isolated_solver_comparison": {
+    "status": "passed",
+    "before_seconds": 127.73032557700003,
+    "after_seconds": 36.439433708000024,
+    "speedup": 3.505277458495677,
+    "reduction_percent": 71.47158786028997,
+    "thread_budget": 4,
+    "compact_candidate_workers_before": 4,
+    "compact_candidate_workers_after": 1,
+    "input_sha256": "0cd209095695a06ce4c721bc6711b69f52c257a0f0d628ccff8b33c301fa0de9",
+    "solver_code_hashes": {
+      "baseline": "f394b06dd6952a71f317ae7f3ef8319cc49f75310437eafb049672a69bc27bc9",
+      "new": "3789d91b8845e5cec614e95de2b3cea566ee85f74c759fd549e1b10f8b9fcb4d"
+    },
+    "code_unchanged_during_final_measurements": true,
+    "exact_checks": {
+      "assignment": {
+        "equal": true,
+        "shape": [
+          2763
+        ]
+      },
+      "min_utilization": {
+        "equal": true,
+        "shape": []
+      },
+      "node_ownership": {
+        "equal": true,
+        "shape": [
+          49084
+        ]
+      },
+      "selected_candidates": {
+        "equal": true,
+        "shape": [
+          32
+        ]
+      },
+      "unit_distances": {
+        "equal": true,
+        "shape": [
+          2763
+        ]
+      },
+      "candidate_nodes_after": {
+        "equal": true,
+        "shape": [
+          83
+        ]
+      }
+    },
+    "baseline_report": "baseline_4/report.json",
+    "candidate_report": "final_new_4/report.json",
+    "scope": "isolated real Den Dungen solver; fresh processes, no profiler, no concurrent heavy calculations, same thread budget"
+  },
+  "plan_snapshot_reuse": {
+    "baseline": {
+      "scenario": "plans",
+      "plugin_root": "/workspace/scratch/297d0fa074e3/Techbase-GEN-plugin-usability-baseline",
+      "qgis": "3.40.6-Bratislava",
+      "source_state": "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/ls_netontwerp_workflow.json",
+      "rounds": 10,
+      "status": "passed",
+      "result": {
+        "status": "passed",
+        "identical_saves": 10,
+        "distinct_snapshot_paths": 10,
+        "created_geopackages": 10,
+        "project_layer_growth": 10,
+        "save_seconds": [
+          0.0850054810000529,
+          0.03876672299998063,
+          0.03520343000002413,
+          0.03959324300001299,
+          0.046035813000003145,
+          0.038793252999994365,
+          0.04094748399995751,
+          0.041268439999953443,
+          0.043579919999956473,
+          0.04746170600003552
+        ],
+        "project_reopened": true,
+        "source_change_refreshes_snapshot": true,
+        "old_snapshot_preserved": true
+      },
+      "seconds": 1.0076032360000227,
+      "original_files_checked": 70,
+      "original_files_unchanged": true,
+      "product_code_unchanged_during_run": true
+    },
+    "candidate": {
+      "scenario": "plans",
+      "plugin_root": "/workspace/scratch/297d0fa074e3/Techbase-GEN-plugin-usability",
+      "qgis": "3.40.6-Bratislava",
+      "source_state": "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/ls_netontwerp_workflow.json",
+      "rounds": 10,
+      "status": "passed",
+      "result": {
+        "status": "passed",
+        "identical_saves": 10,
+        "distinct_snapshot_paths": 1,
+        "created_geopackages": 1,
+        "project_layer_growth": 1,
+        "save_seconds": [
+          0.24008159699997123,
+          0.0581415230001312,
+          0.05587439699979768,
+          0.061348243999873375,
+          0.057434386000068116,
+          0.05897630799995568,
+          0.06398389800006044,
+          0.058940377999988414,
+          0.05579469999997855,
+          0.059259885000074064
+        ],
+        "project_reopened": true,
+        "source_change_refreshes_snapshot": true,
+        "old_snapshot_preserved": true
+      },
+      "seconds": 1.515612463000025,
+      "original_files_checked": 70,
+      "original_files_unchanged": true,
+      "product_code_unchanged_during_run": true
+    }
+  },
+  "current_table_repeats": {
+    "scenario": "currents",
+    "plugin_root": "/workspace/scratch/297d0fa074e3/Techbase-GEN-plugin-usability",
+    "qgis": "3.40.6-Bratislava",
+    "source_state": "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/ls_netontwerp_workflow.json",
+    "rounds": 3,
+    "status": "passed",
+    "result": {
+      "status": "passed",
+      "runs": [
+        {
+          "run": 1,
+          "framework": "2.0",
+          "changed_household_rate": false,
+          "seconds": 1.208703094999919,
+          "connections": 2763,
+          "sum_current_a": 26206.2
+        },
+        {
+          "run": 2,
+          "framework": "2.0",
+          "changed_household_rate": true,
+          "seconds": 1.0887561519998599,
+          "connections": 2763,
+          "sum_current_a": 26223.2
+        },
+        {
+          "run": 3,
+          "framework": "2.0",
+          "changed_household_rate": false,
+          "seconds": 1.0131702080000196,
+          "connections": 2763,
+          "sum_current_a": 26206.2
+        }
+      ],
+      "changed_current_connections": 17,
+      "setting_change": {
+        "table": "k20_household",
+        "row": [
+          "1",
+          "vrijstaand"
+        ],
+        "column": "trafo",
+        "from_a": 9.5,
+        "to_a": 10.5
+      },
+      "reverted_settings_restore_exact_features": true,
+      "same_algorithm_instance": true,
+      "live_bag_fetch": false
+    },
+    "seconds": 4.3845686600000136,
+    "original_files_checked": 70,
+    "original_files_unchanged": true,
+    "product_code_unchanged_during_run": true,
+    "finite_current_audit": {
+      "status": "passed",
+      "scope": "independent post-run check of all three native current outputs after tightening harness assertion",
+      "outputs": [
+        {
+          "file": "final_current_table_repeats/current_1.gpkg",
+          "values_checked": 2763,
+          "finite_and_positive": true,
+          "sum_current_a": 26206.2
+        },
+        {
+          "file": "final_current_table_repeats/current_2.gpkg",
+          "values_checked": 2763,
+          "finite_and_positive": true,
+          "sum_current_a": 26223.2
+        },
+        {
+          "file": "final_current_table_repeats/current_3.gpkg",
+          "values_checked": 2763,
+          "finite_and_positive": true,
+          "sum_current_a": 26206.2
+        }
+      ],
+      "values_checked": 8289
+    }
+  },
+  "manual_scenarios": {
+    "status": "passed",
+    "baseline": {
+      "connections": 2763,
+      "stations": 63,
+      "cable_features": 12275,
+      "load_a": 26206.199999999997,
+      "overlap_lengths_m": {}
+    },
+    "originals_unchanged": true,
+    "source_hashes_before": {
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/qgis_project_creation.log": "b9fe36c4295e6df5b355be1d0a4fd9a029a7a8a7e29de6b032f59044f6cc4c4f",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope_stations_bron.gpkg": "6afce9979a01cd291a5449643ab1c56916cfc22ba091dd25f15a79453461e667",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/clustering_overzicht.pdf": "0e3155483b82d57e7ca3978a977f4b3595227e3cb8e40d2103eee16c92c9759b",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/clustering_overzicht.qpt": "8b236630cb901baddaaea1fbae8cb2431aa1d53ba7b92f83b77326bc11c50a48",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/cluster_overzicht.csv": "e1929379d2654dcdf5a46cd6511825629f62113fc5ab2acbeaa28a41346b77f6",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope_bestaande_stations_6caf388b.gpkg": "c55d8814fec745e4371192282dcf6fb08f8d7c61a4fd6b47e44a4e1c70edfdad",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope_bestaande_stations_6caf388b_neighborhood.gpkg": "8b5944c51dfa0a284b4a01dd4d287b44b27f4fdca02c7bd32babdf38c6b1d0af",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/netwerkcontrole.gpkg": "ddff7f018c16d4a18cd14d3d399ff558369b1c63216d400e0888eda348cab187",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope_werkopmaak.qpt": "c73c293e8d19b9a29b666ad80b135da174e7233fe3a9f750eb991608e8d804e7",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/LEESMIJ.md": "73d2fa5bddf45e55f14da064d2a6e3432ace7aac75628a8c6d23d6e50d67246c",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope_bestaande_stations_49a9cdfa_stations.gpkg": "7f282f66ca71de294b62aea93954a31e645150b5771e4681708b398e1b4a07f2",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope_bestaande_stations_49a9cdfa.gpkg": "fc0c307af152661452adeede3497107f7aefa162b63b4ef6ceea8b2b7dc5a588",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope_buurtgebied_bron.gpkg": "e232677a41f16bb00a32c0225ab4549d01e940a14edc4c009bd8fd3b1282d7c6",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/qgis_project_worker.log": "8fd979665d5419c59c4b61b99c1dfb3ae789a9801c2b0a77a2942c637ff5faf8",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope.qpt": "97d8fdc58daccaf7fbc342ffa9f27a1270001f84023fd0a21da5a4de3f14b678",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope_invoer.json": "33067bfd10606409e9a8cc9f09cc98f895d9c10be6b3b70e6cdf38dd75924cc8",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/clustering_ontwerp.qgz": "871f852e876ac102cca1b8f5227eb03e61b29ea3a8006cef13e3e4005fc2c197",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope_bestaande_stations_6caf388b_stations.gpkg": "5516fbd1ce68505138d5dfa972ff615c758b4635d096485cf0bfce891028054c",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/clustering_overzicht.png": "50e91539da4b66393a93a1f7b9dc346b7d66b1dfe673d07ba12a80eba9a2fa01",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope_bestaande_stations_6caf388b_boundary.gpkg": "332906c004d75160e4499a94f2018a0172750b9625c80cd3ba7b58542099a554",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/clustering_ontwerp.gpkg": "17fa4f6220649bedd5ecb94edef1813b5e195a5d40a7c1d060d8c276dee5a31d",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope_bestaande_stations_49a9cdfa_neighborhood.gpkg": "b25608253b198fbd25ccbeb39aafd86d12f9695432bda207e818a28b33449704",
+      "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/05_clustering/scope_bestaande_stations_49a9cdfa_boundary.gpkg": "f1db9f6a8cf5c8b4763b98fdfece639aab01eed2adbd3d2f6289aa7dc8299924"
+    },
+    "total_seconds": 116.77472984499991,
+    "cases": {
+      "positive": {
+        "seconds": 19.29262437300008,
+        "undo_seconds": 1.037280796999994,
+        "status": "Gereed: 1 aansluiting(en) bijgewerkt; 0 station(s) vervallen. Routes en gebieden bijgewerkt. Ontwerpstroom gewijzigd: 0 aansluiting(en). Nieuw: 0; capaciteit gewijzigd: 0; routes ververst: 0. De toepassing kan ongedaan gemaakt worden.",
+        "summary": {
+          "moved_count": 1,
+          "removed_source_clusters": [],
+          "applied_overrides": [],
+          "auto_reroute": true,
+          "routing_attempts": 1,
+          "rerouted_clusters": [
+            "N-20",
+            "N-23"
+          ],
+          "used_forced_direct_routes": false,
+          "maximum_route_m": 783.2503132183176,
+          "target_cluster": "meerdere stations",
+          "applied": true
+        },
+        "invariants": {
+          "connections": 2763,
+          "stations": 63,
+          "load_a": 26206.199999999997,
+          "changed_ids": [
+            1228
+          ],
+          "changed_routes": [
+            "N-20",
+            "N-23"
+          ],
+          "maximum_route_m": 783.2503132183176,
+          "points_on_connected_changed_routes": 197,
+          "moved_connection_distance_to_route_m": [
+            0.0
+          ],
+          "off_network_lengths_m": {
+            "N-20": 0.0,
+            "N-23": 0.0
+          },
+          "overlap_lengths_m": {}
+        },
+        "undo_exact": true,
+        "project": "/workspace/scratch/297d0fa074e3/validation_usability/final_manual_scenarios/positive/project.qgz"
+      },
+      "capacity_override": {
+        "strict_seconds": 7.084320984999977,
+        "accepted_seconds": 15.52650333299971,
+        "undo_seconds": 1.5445550499998717,
+        "rejected_confirmation_unchanged": true,
+        "confirmation": "Deze wijziging toepassen met de volgende bewuste afwijkingen?\n\n• De ontwerpstroom past binnen de stationcapaciteit.\n\nDe afwijkingen blijven zichtbaar in het project. Andere regels worden opnieuw gecontroleerd. Een ontbrekende netwerkverbinding blijft een blokkade.",
+        "status": "Toegepast met bewuste afwijkingen: 2 aansluiting(en) bijgewerkt; 0 station(s) vervallen. Routes en gebieden bijgewerkt. Ontwerpstroom gewijzigd: 0 aansluiting(en). Nieuw: 0; capaciteit gewijzigd: 0; routes ververst: 0. De toepassing kan ongedaan gemaakt worden.",
+        "summary": {
+          "moved_count": 2,
+          "removed_source_clusters": [],
+          "applied_overrides": [
+            "station_capacity"
+          ],
+          "auto_reroute": true,
+          "routing_attempts": 1,
+          "rerouted_clusters": [
+            "044.521",
+            "N-10"
+          ],
+          "used_forced_direct_routes": false,
+          "maximum_route_m": 783.2503132183176,
+          "target_cluster": "meerdere stations",
+          "applied": true
+        },
+        "invariants": {
+          "connections": 2763,
+          "stations": 63,
+          "load_a": 26206.199999999997,
+          "changed_ids": [
+            463,
+            778
+          ],
+          "changed_routes": [
+            "044.521",
+            "N-10"
+          ],
+          "maximum_route_m": 783.2503132183176,
+          "points_on_connected_changed_routes": 154,
+          "moved_connection_distance_to_route_m": [
+            0.0,
+            0.0
+          ],
+          "off_network_lengths_m": {
+            "044.521": 0.0,
+            "N-10": 0.0
+          },
+          "overlap_lengths_m": {}
+        },
+        "persisted_after_reopen": true,
+        "undo_exact": true
+      },
+      "network_disconnected": {
+        "seconds": 6.023859945999902,
+        "diagnostics": {
+          "issues": [
+            {
+              "code": "network_disconnected",
+              "rule": "Een aansluiting moet via bestaande sleuven bereikbaar zijn vanaf haar station.",
+              "message": "1 aansluiting(en) hebben geen aaneengesloten kabelroute naar N-32; het sleuvennet is hier fysiek onderbroken.",
+              "location": "Bij RD 154378.8, 406964.0",
+              "remedy": "Controleer en verbind de echte sleuven of kies een bereikbaar station. Deze blokkade kan niet worden overruled; er wordt geen rechte hulpkabel verzonnen.",
+              "clusters": [
+                "N-32"
+              ],
+              "crs": "EPSG:28992",
+              "override_check": null,
+              "can_override": false,
+              "connection_id_count": 1,
+              "connection_ids_sha256": "bddede9c21fd092d9352c35d715e6f149fa13f5506e38da9b66312bf352493ef",
+              "requested_connection_present": true,
+              "geometry_type": "MULTIPOINT",
+              "geometry_wkt_sha256": "9929aaec4f34eea04519ea2e5fbcb145bd859525a79fb640703a731cc54f8362"
+            }
+          ],
+          "auto_reroute": true,
+          "routing_attempts": 0,
+          "rerouted_clusters": [],
+          "operation_index": 1
+        },
+        "unchanged": true,
+        "all_overrides_rejected": true
+      },
+      "reserved_route_conflict": {
+        "seconds": 11.212624543999937,
+        "diagnostics": {
+          "issues": [
+            {
+              "code": "route_conflict",
+              "rule": "Elke cluster gebruikt een eigen kabelroute.",
+              "message": "044.506 en N-19 gebruiken 125.6 m van dezelfde sleufroute. Automatisch herrouteren vond na 17 routevolgordes geen route zonder gedeelde kabeldelen.",
+              "location": "Bij RD 154156.5, 408541.2",
+              "remedy": "Verplaats de volledige betrokken kabeltak, kies een ander doelstation of teken een werkelijk beschikbare alternatieve sleuf. Met 'Toch toepassen' kun je deze gedeelde route bewust als afwijking vastleggen.",
+              "clusters": [
+                "044.506",
+                "N-19"
+              ],
+              "crs": "EPSG:28992",
+              "override_check": "shared_routes",
+              "can_override": true,
+              "connection_id_count": 246,
+              "connection_ids_sha256": "6cf67331a09824388e665d50282e9137a286d6b993ce9a76bec9166ccf505b25",
+              "requested_connection_present": true,
+              "geometry_type": "MULTILINESTRING",
+              "geometry_wkt_sha256": "d7b15952d70e2afdaec91cbcb0fc96f71cd1a3e71e5791084400dab32e61ee93"
+            },
+            {
+              "code": "route_conflict",
+              "rule": "Elke cluster gebruikt een eigen kabelroute.",
+              "message": "N-18 en N-19 gebruiken 50.4 m van dezelfde sleufroute. Automatisch herrouteren vond na 17 routevolgordes geen route zonder gedeelde kabeldelen.",
+              "location": "Bij RD 154227.1, 408493.8",
+              "remedy": "Verplaats de volledige betrokken kabeltak, kies een ander doelstation of teken een werkelijk beschikbare alternatieve sleuf. Met 'Toch toepassen' kun je deze gedeelde route bewust als afwijking vastleggen.",
+              "clusters": [
+                "N-18",
+                "N-19"
+              ],
+              "crs": "EPSG:28992",
+              "override_check": "shared_routes",
+              "can_override": true,
+              "connection_id_count": 150,
+              "connection_ids_sha256": "910658b9166292d7b39121c46188a096c9aac34fcb31e6f11b89470d95a2e727",
+              "requested_connection_present": true,
+              "geometry_type": "MULTILINESTRING",
+              "geometry_wkt_sha256": "931b0c4922fbfd3f5b79c8dad0181f3f6d97b65b9537a80a9d46b4368f4c6056"
+            },
+            {
+              "code": "route_conflict",
+              "rule": "Elke cluster gebruikt een eigen kabelroute.",
+              "message": "N-19 en N-20 gebruiken 110.4 m van dezelfde sleufroute. Automatisch herrouteren vond na 17 routevolgordes geen route zonder gedeelde kabeldelen.",
+              "location": "Bij RD 154168.8, 408404.5",
+              "remedy": "Verplaats de volledige betrokken kabeltak, kies een ander doelstation of teken een werkelijk beschikbare alternatieve sleuf. Met 'Toch toepassen' kun je deze gedeelde route bewust als afwijking vastleggen.",
+              "clusters": [
+                "N-19",
+                "N-20"
+              ],
+              "crs": "EPSG:28992",
+              "override_check": "shared_routes",
+              "can_override": true,
+              "connection_id_count": 214,
+              "connection_ids_sha256": "988b40cf1f2f5684ddc5c6fb4d5ed9a30354beff00d7648949d9a8eb9c0ba037",
+              "requested_connection_present": true,
+              "geometry_type": "MULTILINESTRING",
+              "geometry_wkt_sha256": "c4404d2af5d9f555a711f595573890cffcbb112f0733711495ee2fe4857b9c4a"
+            }
+          ],
+          "auto_reroute": true,
+          "routing_attempts": 17,
+          "rerouted_clusters": [],
+          "operation_index": 1
+        },
+        "unchanged": true,
+        "status": "044.506 en N-19 gebruiken 125.6 m van dezelfde sleufroute. Automatisch herrouteren vond na 17 routevolgordes geen route zonder gedeelde kabeldelen.\nN-18 en N-19 gebruiken 50.4 m van dezelfde sleufroute. Automatisch herrouteren vond na 17 routevolgordes geen route zonder gedeelde kabeldelen.\nN-19 en N-20 gebruiken 110.4 m van dezelfde sleufroute. Automatisch herrouteren vond na 17 routevolgordes geen route zonder gedeelde kabeldelen. Log: /workspace/scratch/297d0fa074e3/validation_usability/final_manual_scenarios/reserved_route_conflict/handmatige_correcties/sessie_20261209_125913_591339.log"
+      }
+    },
+    "full_report_sha256": "36d703301aabb1c58a05f9e8095e8e3ff327fdb420a7315551a148a6c58ca18e"
+  },
+  "repeated_edits_same_open_project": {
+    "scenario": "edits",
+    "plugin_root": "/workspace/scratch/297d0fa074e3/Techbase-GEN-plugin-usability",
+    "qgis": "3.40.6-Bratislava",
+    "source_state": "/workspace/scratch/297d0fa074e3/validation_scope/full_workflow/LS_netontwerp_resultaat_20261208_223156/ls_netontwerp_workflow.json",
+    "rounds": 3,
+    "status": "passed",
+    "result": {
+      "status": "passed",
+      "same_open_project_cycles": 3,
+      "cycles": [
+        {
+          "cycle": 1,
+          "apply_seconds": 16.995409864000067,
+          "undo_seconds": 1.0808112900003835,
+          "invariants": {
+            "connections": 2763,
+            "stations": 63,
+            "load_a": 26206.199999999997,
+            "changed_ids": [
+              1228
+            ],
+            "changed_routes": [
+              "N-20",
+              "N-23"
+            ],
+            "maximum_route_m": 783.2503132183176,
+            "points_on_connected_changed_routes": 197,
+            "moved_connection_distance_to_route_m": [
+              0.0
+            ],
+            "off_network_lengths_m": {
+              "N-20": 0.0,
+              "N-23": 0.0
+            },
+            "overlap_lengths_m": {}
+          },
+          "undo_exact": true
+        },
+        {
+          "cycle": 2,
+          "apply_seconds": 18.773799234999842,
+          "undo_seconds": 1.0712010229999578,
+          "invariants": {
+            "connections": 2763,
+            "stations": 63,
+            "load_a": 26206.199999999997,
+            "changed_ids": [
+              1228
+            ],
+            "changed_routes": [
+              "N-20",
+              "N-23"
+            ],
+            "maximum_route_m": 783.2503132183176,
+            "points_on_connected_changed_routes": 197,
+            "moved_connection_distance_to_route_m": [
+              0.0
+            ],
+            "off_network_lengths_m": {
+              "N-20": 0.0,
+              "N-23": 0.0
+            },
+            "overlap_lengths_m": {}
+          },
+          "undo_exact": true
+        },
+        {
+          "cycle": 3,
+          "apply_seconds": 15.872523246999663,
+          "undo_seconds": 1.0479411040000741,
+          "invariants": {
+            "connections": 2763,
+            "stations": 63,
+            "load_a": 26206.199999999997,
+            "changed_ids": [
+              1228
+            ],
+            "changed_routes": [
+              "N-20",
+              "N-23"
+            ],
+            "maximum_route_m": 783.2503132183176,
+            "points_on_connected_changed_routes": 197,
+            "moved_connection_distance_to_route_m": [
+              0.0
+            ],
+            "off_network_lengths_m": {
+              "N-20": 0.0,
+              "N-23": 0.0
+            },
+            "overlap_lengths_m": {}
+          },
+          "undo_exact": true
+        }
+      ],
+      "original_result_files_unchanged": true
+    },
+    "seconds": 113.69930209099994,
+    "original_files_checked": 70,
+    "original_files_unchanged": true,
+    "product_code_unchanged_during_run": true
+  },
+  "native_ui": {
+    "tests": [
+      {
+        "name": "ls_netontwerp_wizard/test_cluster_editor_interaction.py",
+        "status": "passed",
+        "log_path": "/workspace/scratch/297d0fa074e3/validation_usability/ui/test_cluster_editor_interaction.log",
+        "log_sha256": "b464173732346ce30a22e7849fccef83bff4a8d39ba0dfab89f379c2b923b7e6",
+        "observed_success_lines": [
+          "CLUSTER_EDITOR_INTERACTION_OK (zero hidden preparation scans, live preparation refresh, clear no-op/mixed selection, busy close/Escape/cancel/save)"
+        ]
+      },
+      {
+        "name": "ls_netontwerp_wizard/test_workflow_interaction_guard.py",
+        "status": "passed",
+        "log_path": "/workspace/scratch/297d0fa074e3/validation_usability/ui/test_workflow_interaction_guard.log",
+        "log_sha256": "fab341be9014fb8fd3b139d676d37267816f26c58a7f6c90385b11367421fd13",
+        "observed_success_lines": [
+          "WORKFLOW_INTERACTION_GUARD_OK (native callback reentry, dashboard timer, state restoration, cancellation, precheck, recovery finalization failure, host/editor/management/classic close and Escape)"
+        ]
+      },
+      {
+        "name": "ls_netontwerp_wizard/test_guided_cluster_editing.py",
+        "status": "passed",
+        "log_path": "/workspace/scratch/297d0fa074e3/validation_usability/ui/test_guided_cluster_editing.log",
+        "log_sha256": "ee9cca126668a0ec2aa288a2c33462e6346991ca64761c1dba8580e59f49d5f9",
+        "observed_success_lines": [
+          "GUIDED_CLUSTER_EDITING_TEST_OK (actual Qt dashboard, search, merge totals, safety, progress, real move/new workers, plan-scoped source preparation, 630 kVA, duplicates)"
+        ]
+      },
+      {
+        "name": "ls_netontwerp_wizard/test_cluster_editor_progress.py",
+        "status": "passed",
+        "log_path": "/workspace/scratch/297d0fa074e3/validation_usability/ui/test_cluster_editor_progress.log",
+        "log_sha256": "966d8ee53e87c4e73c3dbb7db7654cbc110240dd535ac634a5e687527215ea9e",
+        "observed_success_lines": [
+          "CLUSTER_EDITOR_PROGRESS_OK (one meter, separate capacity text, readable percent/stage, non-overlapping controls, fixed footer, busy/idle at two sizes)"
+        ]
+      },
+      {
+        "name": "ls_netontwerp_wizard/test_cluster_editing_feedback.py",
+        "status": "passed",
+        "log_path": "/workspace/scratch/297d0fa074e3/validation_usability/ui/test_cluster_editing_feedback.log",
+        "log_sha256": "9c04ae784f28a89badd3b48cb15362bfc100711c893ad43bccba3613b2e9a148",
+        "observed_success_lines": [
+          "CLUSTER_EDITING_FEEDBACK_OK: structured failures, exact exceptions, map CRS, selections, stale/modal guards, QGZ audit, preview/history, real new-cluster retry, postcommit preservation"
+        ]
+      },
+      {
+        "name": "ls_netontwerp_wizard/test_workflow_regressions.py",
+        "status": "passed",
+        "log_path": "/workspace/scratch/297d0fa074e3/validation_usability/ui/test_workflow_regressions.log",
+        "log_sha256": "86b32dd427d15896e9a96d42d2ff0e261b28259aa9ab6b7949cdbfbafaf6a1d9",
+        "observed_success_lines": [
+          "Ran 6 tests in 0.468s",
+          "OK",
+          "WORKFLOW_REGRESSIONS_OK"
+        ]
+      },
+      {
+        "name": "ls_netontwerp_wizard/test_preparation_feedback.py",
+        "status": "passed",
+        "log_path": "/workspace/scratch/297d0fa074e3/validation_usability/ui/test_preparation_feedback.log",
+        "log_sha256": "f5dec09104e487955005aaf8a104fc817488df0188d3544cf7e6398c9accac9d",
+        "observed_success_lines": [
+          "Ran 10 tests in 0.043s",
+          "OK"
+        ]
+      }
+    ],
+    "scan_evidence": {
+      "status": "observed_in_both_native_runs",
+      "baseline_count": 30,
+      "candidate_count": 0,
+      "selection_changes": 10,
+      "unit": "full preparation-source getFeatures calls",
+      "baseline_log_path": "/workspace/scratch/297d0fa074e3/validation_usability/ui/baseline.log",
+      "candidate_log_path": "/workspace/scratch/297d0fa074e3/validation_usability/ui/new.log",
+      "reproducer_path": "/workspace/scratch/297d0fa074e3/validation_usability/ui/reproduce.py",
+      "fixture_method": "Native QGIS 3.40.6/PyQGIS and offscreen Qt. The fixture from test_guided_cluster_editing.fixture creates a real five-layer GeoPackage with six clustered connections, two stations, two areas, two routes, and one physical trench. A native memory point layer named LS-aansluitingen ontwerpstroom is also loaded; it contains one point at (0, 0), in EPSG:28992, with GebiedLabel=H-01. The real VisueleClusterEditorDialog is opened in result mode. A unittest.mock.patch.object wrapper counts source.getFeatures calls while ten actual points.selectByIds calls alternate selected feature IDs 4 and 2. The wrapper calls the original native provider method and does not replace its feature results. Both logs record the observed counter. This measures method calls, not elapsed time; the scope is a result project that retains an older preparation source with a GebiedLabel field."
+    },
+    "final_product_file_hashes": [
+      {
+        "path": "ls_netontwerp_wizard/cluster_paint_dialog.py",
+        "absolute_path": "/workspace/scratch/297d0fa074e3/Techbase-GEN-plugin-usability/ls_netontwerp_wizard/cluster_paint_dialog.py",
+        "sha256": "41f2d32b053b5a14a9e30c8cdadb42a4022ef506bf754ee95f154ddc4dfd93c5"
+      },
+      {
+        "path": "ls_netontwerp_wizard/cluster_editing_guide.py",
+        "absolute_path": "/workspace/scratch/297d0fa074e3/Techbase-GEN-plugin-usability/ls_netontwerp_wizard/cluster_editing_guide.py",
+        "sha256": "3c93961b2b7534706317847df3c06a06d416efd1203890dca326f1f01e2fcabe"
+      },
+      {
+        "path": "ls_netontwerp_wizard/dialog.py",
+        "absolute_path": "/workspace/scratch/297d0fa074e3/Techbase-GEN-plugin-usability/ls_netontwerp_wizard/dialog.py",
+        "sha256": "9ceea5823f55eb5dabbb87e69967741f8467b787ac89856d396323b53f99884a"
+      },
+      {
+        "path": "ls_netontwerp_wizard/dashboard_dialog.py",
+        "absolute_path": "/workspace/scratch/297d0fa074e3/Techbase-GEN-plugin-usability/ls_netontwerp_wizard/dashboard_dialog.py",
+        "sha256": "e5d6a6d451f377d654c874bc4457faca0d88cf4f7e96069af10c7f9b5c9599c8"
+      },
+      {
+        "path": "ls_netontwerp_wizard/dashboard_warning_dialog.py",
+        "absolute_path": "/workspace/scratch/297d0fa074e3/Techbase-GEN-plugin-usability/ls_netontwerp_wizard/dashboard_warning_dialog.py",
+        "sha256": "3cb9b09ae1f6453ca5ec6aab905130853f3bbcc68771b439acef717e93375725"
+      },
+      {
+        "path": "ls_netontwerp_wizard/clustering_options.py",
+        "absolute_path": "/workspace/scratch/297d0fa074e3/Techbase-GEN-plugin-usability/ls_netontwerp_wizard/clustering_options.py",
+        "sha256": "89238f18b020e4891ea7cded1291bc225834cce913d127a69e19b8d39ad3775a"
+      }
+    ]
+  },
+  "other_regressions_reported_by_root": {
+    "evidence_location": "tool execution output; no separate log file was saved",
+    "test_plan_snapshot_reuse.py": {
+      "status": "passed",
+      "tests": 7
+    },
+    "test_osm_tile_cache.py": {
+      "status": "passed",
+      "tests": 5,
+      "rerun_after_bounded_queue_change": true
+    },
+    "test_clustering_options.py": {
+      "status": "passed"
+    },
+    "test_map_render_efficiency.py": {
+      "status": "passed",
+      "tests": 3
+    }
+  },
+  "optimization_regressions_reported_by_performance_agent": {
+    "test_candidate_scan_scheduling.py": {
+      "status": "passed",
+      "tests": 3
+    },
+    "test_network_distance_cache.py": {
+      "status": "passed",
+      "tests": 8
+    }
+  },
+  "prepublish_package_native_smoke": {
+    "status": "passed",
+    "qgis": "3.40.6-Bratislava",
+    "mode": "native PyQGIS/Qt offscreen with interface stub; not QGIS Desktop",
+    "provider_algorithms": [
+      "lsnetontwerp:bestaande_stations_selectie",
+      "lsnetontwerp:clustergebieden_topologisch_vereenvoudigen",
+      "lsnetontwerp:handmatige_clustercorrectie_selectie",
+      "lsnetontwerp:hoogste_trafo_kabel_selectie",
+      "lsnetontwerp:sleufroute_toevoegen_en_noden",
+      "lsnetontwerp:woningtype_selectie_herberekenen"
+    ],
+    "dashboard_opened": true,
+    "fresh_loaders": {
+      "current": "/workspace/scratch/297d0fa074e3/validation_usability/prepublish/unpacked/ls_netontwerp_wizard/algorithms/Ontwersptroom TRAFO, KABEL & OPWEK voor XML KADER 2026 V5.py",
+      "clustering": "/workspace/scratch/297d0fa074e3/validation_usability/prepublish/unpacked/ls_netontwerp_wizard/algorithms/laagspanning_clustering_tool.py",
+      "engine": "/workspace/scratch/297d0fa074e3/validation_usability/prepublish/unpacked/ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/maak_clustering_engine.py"
+    },
+    "provider_removed": true
+  },
+  "desktop_environment_diagnosis": {
+    "status": "desktop_environment_blocked",
+    "probe_script": "/workspace/scratch/297d0fa074e3/validation_usability/prepublish/desktop_probe.py",
+    "probe_imports_plugin": false,
+    "probe_imports": [
+      "qgis.utils",
+      "qgis.core.QgsApplication",
+      "qgis.core.Qgis",
+      "qgis.PyQt.QtCore.QTimer"
+    ],
+    "probe_checkpoint_exists": false,
+    "desktop_exit_code": 134,
+    "desktop_output": "Four Could not create AF_NETLINK socket (Operation not permitted) messages followed by QGIS died on signal 11",
+    "desktop_command": "qgis.bin --nologo --noplugins --noversioncheck --profiles-path <fresh disposable path> --profile minimal --code desktop_probe.py",
+    "desktop_environment": {
+      "QT_QPA_PLATFORM": "offscreen",
+      "DISPLAY": ":99",
+      "QT_OPENGL": "software",
+      "LIBGL_ALWAYS_SOFTWARE": "1"
+    },
+    "virtual_display_attempt": {
+      "server": "/usr/lib/xorg/Xorg",
+      "driver": "dummy",
+      "display": ":99",
+      "exit_code": 1,
+      "result": "Cannot establish any listening sockets; local and UNIX transport creation both failed"
+    },
+    "assessment": "The same Desktop SIGSEGV occurs before even the minimal --code script executes and without plugin imports. The native PyQGIS release bootstrap is a separate successful check; this Desktop probe is not a passed plugin test."
+  },
+  "excluded_diagnostic_runs": {
+    "baseline_profile": {
+      "status": "passed",
+      "elapsed_seconds": 505.245592651,
+      "role": "cold-cache warmup and solver capture; concurrent diagnostic/UI work, excluded from speed claims",
+      "osm_cache_before": {
+        "tiles": 0,
+        "content_signature": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      },
+      "osm_cache_after": {
+        "tiles": 320,
+        "content_signature": "66ce2e72f25364327f93f2031f0b892230744d012556345e7e38f3c9cf975ed1"
+      }
+    },
+    "cache_completion": {
+      "before": {
+        "tiles": 320,
+        "content_signature": "66ce2e72f25364327f93f2031f0b892230744d012556345e7e38f3c9cf975ed1"
+      },
+      "after": {
+        "tiles": 324,
+        "content_signature": "dd9cd16059edbe846a7af23d319a737c518bba4558d1b4d28be0b6f744d7d785"
+      },
+      "view_bounds": [
+        596189.8706836898,
+        6737030.179075611,
+        601116.673105174,
+        6742123.426094383
+      ],
+      "seconds": 6.309723123000026,
+      "mosaic_returned": true
+    },
+    "serial_solver_profile": {
+      "role": "diagnostic cProfile only, excluded from speed claims",
+      "report_path": "performance/profile_serial/report.json"
+    },
+    "initial_current_probe": {
+      "role": "test-harness assumption correction, not a product regression",
+      "report_path": "final_current_repeats/report.json",
+      "observation": "Kader 3.0 produced six zero currents for original records with missing/unknown passthrough values; an all-positive assertion was inappropriate for that alternate framework",
+      "resolution": "definitive same-instance scenario uses Kader 2.0 with one changed household-table rate and restoration; all 8289 produced current values independently verified finite and positive"
+    }
+  },
+  "candidate_product_sha256": {
+    "ls_netontwerp_wizard/__init__.py": "b71f5db47ce5bc2cab48428d4f89f29a49514df5ea55b8324b6018a016ab93af",
+    "ls_netontwerp_wizard/algorithms/GEN XML naar alles in QGIS 45 Relatie-ID.py": "dc9176346bcd9015f9a919aacfc221ff6d6f73e129179e71a825c5f534cb5ce7",
+    "ls_netontwerp_wizard/algorithms/Ontwersptroom TRAFO, KABEL & OPWEK voor XML KADER 2026 V5.py": "366784c5419ce546f71830a7b66ea3aeca9c7ca7c4e42280a9a5e5da2668380c",
+    "ls_netontwerp_wizard/algorithms/TypeWoning classificatie met overige panden 6.py": "9e16ec57f8ce7c54ae7695cba9e57d8f0781e34c41ef0108d2a97b07f8b0876a",
+    "ls_netontwerp_wizard/algorithms/__init__.py": "8abc5b49ca3fc20d7c436d11a10b23b0dbccec78608bcf6acb389bc1853af542",
+    "ls_netontwerp_wizard/algorithms/clustergebied_grens.py": "a8722a332c58d9e678aaabe08509f794f585f0553edfb2e2a962160b8ab29e17",
+    "ls_netontwerp_wizard/algorithms/clustergebieden_vereenvoudigen_tool.py": "908e8f3c1e60297f8c0316622e8d8a406e7c179b0fdeb74b288118d5f37b0b8b",
+    "ls_netontwerp_wizard/algorithms/clustergebieden_vertex_optimalisatie.py": "11fad79638561465bceb24b7736ead5088c438115dc46120bd0b5149a0523638",
+    "ls_netontwerp_wizard/algorithms/handmatige_cluster_correctie_tool.py": "4491d42473aca45f8600ab00779fc084ae4d025554f09fd30163a22bc84d372e",
+    "ls_netontwerp_wizard/algorithms/hoogste_waarden_selectie_tool.py": "815aa8334d40493245fdbe4452472e54dc87a8c562d4223e7974fac67f9ab10a",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/batch_correction_runner.py": "332bbde7cb6bde03ffaf9a2dd3ce7ffdc38441bf8bcc49278726f3dfce56c599",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/handmatige_correctie_runner.py": "985c28b71a33576ff1d828f09fdf43ebe5d5617ce6d9974d76e4428596fe06ae",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/layout_style_utils.py": "f528b12dc1d3359121388204a5fb2b15ad39da9b41b15e90d1cb243ad76f7f40",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/maak_clustering_engine.py": "4ead0d1d7272707070c1b554587e94bff51dcf7b472bcd0cb7ca3c75ae259dc2",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/manual_rerouting.py": "c449af47dff2ee49df5f5a7e220b30198c26fa4db9c1980b7416a8c3f4ec1402",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/netwerk_onderhoud_runner.py": "61716b9b1d9edf4c54db48313bbb2b68ce4ac7024b51fd5e9d32c5fb9c2e2b35",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/network_noding.py": "e0d218e270f93d05feead5c6f0f3eadbc2ff37de2e81b8190e0c77ff2cb5ea78",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/qgis_project_runner.py": "b54460b5ddcc882c80800046a60ae1485114450052451ec1fb5782c7b2ce4381",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/scope_layout.py": "06eb05d755af82b3dce90df9aebdfbf399a7646dc9b476e0c58b21043ae458ce",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_tool.py": "7ddf2d1347ab9a3552129ee61d9def9f9880815f6c1bd7a3f88f103280c0be67",
+    "ls_netontwerp_wizard/algorithms/sleuf_route_tool.py": "80e7e666bde78718634f0b67bda439fa3d16d77fc2b6b6fa98b7b0123cdd6d87",
+    "ls_netontwerp_wizard/algorithms/stations_selectie_tool.py": "27ac253a3cb51a50d7eabf632beeff3cd72a0307cf63ff5094b2c7bdaa40bec9",
+    "ls_netontwerp_wizard/algorithms/woningtype_selectie_herberekenen_tool.py": "76620de9b868f63b5527dae0ae84bf0f3e9673f682816d5ad08a6d0c46a62ad8",
+    "ls_netontwerp_wizard/automatic_clustering_optimization.py": "3789d91b8845e5cec614e95de2b3cea566ee85f74c759fd549e1b10f8b9fcb4d",
+    "ls_netontwerp_wizard/bag_current_rules.py": "408ad05e1851b9a7a6a99d54614145f23d91d9db1e7da806149db13a848746e4",
+    "ls_netontwerp_wizard/bag_download.py": "6a35ec4b1d8851ff22f8c59795145c777ca781f7fc9853116eba2d4afd9748a8",
+    "ls_netontwerp_wizard/batch_editing.py": "15f814f66da47842579ada5de87b94a7ed19856b26ef9535aa1584a7b18b1657",
+    "ls_netontwerp_wizard/cluster_editing_feedback.py": "a091628a0ed855642ceaa59e8bb3eef1211a95de68b4d497440c46fbcc320fc4",
+    "ls_netontwerp_wizard/cluster_editing_guide.py": "3c93961b2b7534706317847df3c06a06d416efd1203890dca326f1f01e2fcabe",
+    "ls_netontwerp_wizard/cluster_management.py": "e0d129f73846fc4f6bfd0f8b1874a7a2bb229add401dd3586c5d025a1299e7f1",
+    "ls_netontwerp_wizard/cluster_paint_dialog.py": "41f2d32b053b5a14a9e30c8cdadb42a4022ef506bf754ee95f154ddc4dfd93c5",
+    "ls_netontwerp_wizard/clustering_diagnostics.py": "2786d58111e44c3fce54a8af1971770c91300020cbe15d44edbae8a3ea2ebdb4",
+    "ls_netontwerp_wizard/clustering_options.py": "89238f18b020e4891ea7cded1291bc225834cce913d127a69e19b8d39ad3775a",
+    "ls_netontwerp_wizard/connection_sources.py": "ebebad3dc98d1d71ad443bb6e3dc72336b674d353c50c76d53d678cba62192c8",
+    "ls_netontwerp_wizard/connection_sources_page.py": "86136bc2674b0731ebf68047dff3f0065e7e19cc6e3ed8f9f542d701f2df7203",
+    "ls_netontwerp_wizard/current_edit_metadata.py": "b17b68260973001a9321f0ab373fe6c39d10294110063b380290618648180f46",
+    "ls_netontwerp_wizard/current_inputs.py": "3feb86f6c0cd3032f5095eee90b3f13d2f3e96ee32a6a583cd45bfcc7a8b3273",
+    "ls_netontwerp_wizard/current_presets.py": "95a04e36f7ef4b5f2d24473efc2b4b66b0829a88ff23caa4ddc90c2e228203a2",
+    "ls_netontwerp_wizard/current_spatial_lookup.py": "96cc25d394ee2944a8c2a29f7adaa9c0e2c38e582f919961042706e7fd728982",
+    "ls_netontwerp_wizard/dashboard_dialog.py": "e5d6a6d451f377d654c874bc4457faca0d88cf4f7e96069af10c7f9b5c9599c8",
+    "ls_netontwerp_wizard/dashboard_warning_dialog.py": "3cb9b09ae1f6453ca5ec6aab905130853f3bbcc68771b439acef717e93375725",
+    "ls_netontwerp_wizard/design_rate_profiles.py": "afacdf93ec1f0c7b74469a7d2c990eff9cb4dc65e99adb8c165f30a10ae30fb9",
+    "ls_netontwerp_wizard/dialog.py": "9ceea5823f55eb5dabbb87e69967741f8467b787ac89856d396323b53f99884a",
+    "ls_netontwerp_wizard/existing_group_trace.py": "17cdca5685fa709a87c83105cd4cab36ffb8b30068a61772fec361a3033fa8a5",
+    "ls_netontwerp_wizard/existing_locked_clustering.py": "6439b659a6ebe95191908de408af43cd6d36629a3185b1e4c8b8dcd26db9dcee",
+    "ls_netontwerp_wizard/existing_residual_circuits.py": "200de799b0e5b381eddd18563f2992abad6e828da177f7b170fb46d0dabe664a",
+    "ls_netontwerp_wizard/existing_station_retention.py": "4be7479b88b9aca197ca688f8654fb00f326e0340c5a885df40f4e17ff214b70",
+    "ls_netontwerp_wizard/generate_existing_station_control.py": "2f2541ddf962e483f5c1642f26e98d3fd966437d0235dd41dc4e25e65a63baa5",
+    "ls_netontwerp_wizard/historical_terminals.py": "9c38c473fd21380ac828e6fcd0635cfa493011965210f040c77bab1654f52e3d",
+    "ls_netontwerp_wizard/kader_20.py": "6893dd22afe4072dddc6b77ba1c7d548cd8cb5402ef607d78e86dcaad2b27c9f",
+    "ls_netontwerp_wizard/layout_repairs.py": "d23908c348d7b1d784ebc2b320fd6322c53d39cd573fa7377bfedeb45dc3a732",
+    "ls_netontwerp_wizard/lovion_panel.py": "3ec2a20a444df500150dd958142e26f9b0013dd8df597c2b90186abbc809ed17",
+    "ls_netontwerp_wizard/lovion_session.py": "4c87f1e642acdd54f725640b582c907ea0b8cdc05330101905faeecdca17feda",
+    "ls_netontwerp_wizard/manual_newbuild.py": "165b9e26fd6dc431fed3ae14246d2ba22ad02fc8a74d8903f7921465d3c3160f",
+    "ls_netontwerp_wizard/network_repair.py": "85081ed59f54566e6b80999738669df9426654d27c20c661ae3207d455359bbc",
+    "ls_netontwerp_wizard/new_feeder_validation.py": "0e92c92fb2cfdce68ada772acda0ca434cd65e7a073c6ae7444b682d158b6d49",
+    "ls_netontwerp_wizard/plan_area_drawing.py": "a8941376d97081366cbb722eec501c52193b423d61e1b054399615eb31550be5",
+    "ls_netontwerp_wizard/planned_direction_design.py": "71006c52d0fde1e74fcae0c238a6c4da5d357e8ad01be4fc012dd5d855e8e272",
+    "ls_netontwerp_wizard/planned_feeder_network.py": "1b1d40efa4ce369e2f9fab069a40f60cb5614aaf7fe16ced814409adc1bf1578",
+    "ls_netontwerp_wizard/plugin.py": "208adf11ce37d06ccd2871411515d2342fd7c88cc054a70828329983a9f817af",
+    "ls_netontwerp_wizard/project_presentation.py": "4d7920ee89a25f6c852d9adb3a04e96e2966a5ae8c70f44f9811378a2604b2ec",
+    "ls_netontwerp_wizard/provider.py": "40cb3d1eeb8aad610c6323c3134df113f19c73402c8b2e2069ff9cad8ea57254",
+    "ls_netontwerp_wizard/repeated_correction_fix.py": "64db26a3671a94ba8e167f9217308e1f326c5ef9f22d2e21eb8ad765f0c6b927",
+    "ls_netontwerp_wizard/retention_schema.py": "f8f1ac30fea7315d40cb006c85b43295620fc2e2c8285a573523aa30dfd055e8",
+    "ls_netontwerp_wizard/reuse_first_routing.py": "b9e10560f6665455ef17156e1097893306b70f798245d76375dec382910810fe",
+    "ls_netontwerp_wizard/review_retention.py": "152266f90e1225e05f5505e6c6ab0b29182fa2c663002611b173fcbfcf59e617",
+    "ls_netontwerp_wizard/schema_dxf.py": "63650eabaac28bbc1c19d5a37aa7e9f9ed3fb73e5bc3d6a53d9f287b169e0a75",
+    "ls_netontwerp_wizard/schema_linking.py": "96959f74f7026e60bb2c4f348e8e00c5c70e671d410fe53e5ba64f732f18e4b4",
+    "ls_netontwerp_wizard/scope_contrast_colors.py": "83c4ce8531849921edbf9042bbf04dfc1eefdd061d0b1ccf1f499408d82bc96e",
+    "ls_netontwerp_wizard/scope_layout_page.py": "3cc22fa4c084504072490e7f718db7d88396f15543f3cb52e74a92cbac83bd1f",
+    "ls_netontwerp_wizard/station_name_csv.py": "abb286861f14bafbc128c785ebbff6ba861a639ea9305a4297031abb06ee778e",
+    "ls_netontwerp_wizard/station_policy.py": "93a34f659e090d0563d70018b7bd42a0e7020c3271bb4159025bd6bb1287603c",
+    "ls_netontwerp_wizard/station_symbology.py": "760aa51039d6e5d37b573f8900046189894e52be550e7ba86efbe932aa7fcfe0",
+    "ls_netontwerp_wizard/themed_dialog.py": "cb5eeff6df53b9dbd86d687c5268ee1df145a6fa6edaf6d56c85b098180ec66a",
+    "ls_netontwerp_wizard/ui_theme.py": "34bedd0ccdf8ad6616ed501874707f84d35c46ab585ada02320c6ff23727c8ea",
+    "ls_netontwerp_wizard/workflow.py": "33b3a5207002d3b5335d67bc29ecefde56cfbfa78ac3063bb240eb71f419f7a3",
+    "ls_netontwerp_wizard/zero_current_page.py": "3584372edb69358b494b4772c1687915f43b8adc33b682f6626989dea0ad61cb"
+  },
+  "baseline_product_sha256": {
+    "ls_netontwerp_wizard/__init__.py": "b71f5db47ce5bc2cab48428d4f89f29a49514df5ea55b8324b6018a016ab93af",
+    "ls_netontwerp_wizard/algorithms/GEN XML naar alles in QGIS 45 Relatie-ID.py": "dc9176346bcd9015f9a919aacfc221ff6d6f73e129179e71a825c5f534cb5ce7",
+    "ls_netontwerp_wizard/algorithms/Ontwersptroom TRAFO, KABEL & OPWEK voor XML KADER 2026 V5.py": "366784c5419ce546f71830a7b66ea3aeca9c7ca7c4e42280a9a5e5da2668380c",
+    "ls_netontwerp_wizard/algorithms/TypeWoning classificatie met overige panden 6.py": "9e16ec57f8ce7c54ae7695cba9e57d8f0781e34c41ef0108d2a97b07f8b0876a",
+    "ls_netontwerp_wizard/algorithms/__init__.py": "8abc5b49ca3fc20d7c436d11a10b23b0dbccec78608bcf6acb389bc1853af542",
+    "ls_netontwerp_wizard/algorithms/clustergebied_grens.py": "a8722a332c58d9e678aaabe08509f794f585f0553edfb2e2a962160b8ab29e17",
+    "ls_netontwerp_wizard/algorithms/clustergebieden_vereenvoudigen_tool.py": "908e8f3c1e60297f8c0316622e8d8a406e7c179b0fdeb74b288118d5f37b0b8b",
+    "ls_netontwerp_wizard/algorithms/clustergebieden_vertex_optimalisatie.py": "11fad79638561465bceb24b7736ead5088c438115dc46120bd0b5149a0523638",
+    "ls_netontwerp_wizard/algorithms/handmatige_cluster_correctie_tool.py": "4491d42473aca45f8600ab00779fc084ae4d025554f09fd30163a22bc84d372e",
+    "ls_netontwerp_wizard/algorithms/hoogste_waarden_selectie_tool.py": "815aa8334d40493245fdbe4452472e54dc87a8c562d4223e7974fac67f9ab10a",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/batch_correction_runner.py": "332bbde7cb6bde03ffaf9a2dd3ce7ffdc38441bf8bcc49278726f3dfce56c599",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/handmatige_correctie_runner.py": "985c28b71a33576ff1d828f09fdf43ebe5d5617ce6d9974d76e4428596fe06ae",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/layout_style_utils.py": "f528b12dc1d3359121388204a5fb2b15ad39da9b41b15e90d1cb243ad76f7f40",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/maak_clustering_engine.py": "1f1bc4f2475e6ced3b3e7927e4d257182185aa7de63ecee85462a94a8a55e63a",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/manual_rerouting.py": "c449af47dff2ee49df5f5a7e220b30198c26fa4db9c1980b7416a8c3f4ec1402",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/netwerk_onderhoud_runner.py": "61716b9b1d9edf4c54db48313bbb2b68ce4ac7024b51fd5e9d32c5fb9c2e2b35",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/network_noding.py": "e0d218e270f93d05feead5c6f0f3eadbc2ff37de2e81b8190e0c77ff2cb5ea78",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/qgis_project_runner.py": "b54460b5ddcc882c80800046a60ae1485114450052451ec1fb5782c7b2ce4381",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/scope_layout.py": "06eb05d755af82b3dce90df9aebdfbf399a7646dc9b476e0c58b21043ae458ce",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_tool.py": "7ddf2d1347ab9a3552129ee61d9def9f9880815f6c1bd7a3f88f103280c0be67",
+    "ls_netontwerp_wizard/algorithms/sleuf_route_tool.py": "80e7e666bde78718634f0b67bda439fa3d16d77fc2b6b6fa98b7b0123cdd6d87",
+    "ls_netontwerp_wizard/algorithms/stations_selectie_tool.py": "27ac253a3cb51a50d7eabf632beeff3cd72a0307cf63ff5094b2c7bdaa40bec9",
+    "ls_netontwerp_wizard/algorithms/woningtype_selectie_herberekenen_tool.py": "76620de9b868f63b5527dae0ae84bf0f3e9673f682816d5ad08a6d0c46a62ad8",
+    "ls_netontwerp_wizard/automatic_clustering_optimization.py": "f394b06dd6952a71f317ae7f3ef8319cc49f75310437eafb049672a69bc27bc9",
+    "ls_netontwerp_wizard/bag_current_rules.py": "408ad05e1851b9a7a6a99d54614145f23d91d9db1e7da806149db13a848746e4",
+    "ls_netontwerp_wizard/bag_download.py": "6a35ec4b1d8851ff22f8c59795145c777ca781f7fc9853116eba2d4afd9748a8",
+    "ls_netontwerp_wizard/batch_editing.py": "15f814f66da47842579ada5de87b94a7ed19856b26ef9535aa1584a7b18b1657",
+    "ls_netontwerp_wizard/cluster_editing_feedback.py": "a091628a0ed855642ceaa59e8bb3eef1211a95de68b4d497440c46fbcc320fc4",
+    "ls_netontwerp_wizard/cluster_editing_guide.py": "14b4ddae1afb5d414093f6f5479c7eefb9f15ba136e82f0b0941681f2bfde135",
+    "ls_netontwerp_wizard/cluster_management.py": "e0d129f73846fc4f6bfd0f8b1874a7a2bb229add401dd3586c5d025a1299e7f1",
+    "ls_netontwerp_wizard/cluster_paint_dialog.py": "c1972fd1c39a616238946672bfb012944a33b5dba99e3c2d7f28af77e05ec274",
+    "ls_netontwerp_wizard/clustering_diagnostics.py": "2786d58111e44c3fce54a8af1971770c91300020cbe15d44edbae8a3ea2ebdb4",
+    "ls_netontwerp_wizard/clustering_options.py": "3e8fe235f21684dd85aca41194ee77306b7d509c34bfc715ea17fef9b5806616",
+    "ls_netontwerp_wizard/connection_sources.py": "ebebad3dc98d1d71ad443bb6e3dc72336b674d353c50c76d53d678cba62192c8",
+    "ls_netontwerp_wizard/connection_sources_page.py": "86136bc2674b0731ebf68047dff3f0065e7e19cc6e3ed8f9f542d701f2df7203",
+    "ls_netontwerp_wizard/current_edit_metadata.py": "b17b68260973001a9321f0ab373fe6c39d10294110063b380290618648180f46",
+    "ls_netontwerp_wizard/current_inputs.py": "3feb86f6c0cd3032f5095eee90b3f13d2f3e96ee32a6a583cd45bfcc7a8b3273",
+    "ls_netontwerp_wizard/current_presets.py": "95a04e36f7ef4b5f2d24473efc2b4b66b0829a88ff23caa4ddc90c2e228203a2",
+    "ls_netontwerp_wizard/current_spatial_lookup.py": "96cc25d394ee2944a8c2a29f7adaa9c0e2c38e582f919961042706e7fd728982",
+    "ls_netontwerp_wizard/dashboard_dialog.py": "1b60156578bdeb8911fe9c1a19672610e4d3fb0cd2c090dc253bd3735c10a9a9",
+    "ls_netontwerp_wizard/dashboard_warning_dialog.py": "01e48f2f4d1c05ba251f8ae095ee75dbd205647362fa2ebc6ec34178b7aa1f33",
+    "ls_netontwerp_wizard/design_rate_profiles.py": "afacdf93ec1f0c7b74469a7d2c990eff9cb4dc65e99adb8c165f30a10ae30fb9",
+    "ls_netontwerp_wizard/dialog.py": "8d494517488fefdaf3c99cbc50474e3cd2a21842c723855d41e42f63f709028f",
+    "ls_netontwerp_wizard/existing_group_trace.py": "17cdca5685fa709a87c83105cd4cab36ffb8b30068a61772fec361a3033fa8a5",
+    "ls_netontwerp_wizard/existing_locked_clustering.py": "6439b659a6ebe95191908de408af43cd6d36629a3185b1e4c8b8dcd26db9dcee",
+    "ls_netontwerp_wizard/existing_residual_circuits.py": "200de799b0e5b381eddd18563f2992abad6e828da177f7b170fb46d0dabe664a",
+    "ls_netontwerp_wizard/existing_station_retention.py": "4be7479b88b9aca197ca688f8654fb00f326e0340c5a885df40f4e17ff214b70",
+    "ls_netontwerp_wizard/generate_existing_station_control.py": "2f2541ddf962e483f5c1642f26e98d3fd966437d0235dd41dc4e25e65a63baa5",
+    "ls_netontwerp_wizard/historical_terminals.py": "9c38c473fd21380ac828e6fcd0635cfa493011965210f040c77bab1654f52e3d",
+    "ls_netontwerp_wizard/kader_20.py": "6893dd22afe4072dddc6b77ba1c7d548cd8cb5402ef607d78e86dcaad2b27c9f",
+    "ls_netontwerp_wizard/layout_repairs.py": "d23908c348d7b1d784ebc2b320fd6322c53d39cd573fa7377bfedeb45dc3a732",
+    "ls_netontwerp_wizard/lovion_panel.py": "3ec2a20a444df500150dd958142e26f9b0013dd8df597c2b90186abbc809ed17",
+    "ls_netontwerp_wizard/lovion_session.py": "4c87f1e642acdd54f725640b582c907ea0b8cdc05330101905faeecdca17feda",
+    "ls_netontwerp_wizard/manual_newbuild.py": "165b9e26fd6dc431fed3ae14246d2ba22ad02fc8a74d8903f7921465d3c3160f",
+    "ls_netontwerp_wizard/network_repair.py": "85081ed59f54566e6b80999738669df9426654d27c20c661ae3207d455359bbc",
+    "ls_netontwerp_wizard/new_feeder_validation.py": "0e92c92fb2cfdce68ada772acda0ca434cd65e7a073c6ae7444b682d158b6d49",
+    "ls_netontwerp_wizard/plan_area_drawing.py": "a8941376d97081366cbb722eec501c52193b423d61e1b054399615eb31550be5",
+    "ls_netontwerp_wizard/planned_direction_design.py": "71006c52d0fde1e74fcae0c238a6c4da5d357e8ad01be4fc012dd5d855e8e272",
+    "ls_netontwerp_wizard/planned_feeder_network.py": "1b1d40efa4ce369e2f9fab069a40f60cb5614aaf7fe16ced814409adc1bf1578",
+    "ls_netontwerp_wizard/plugin.py": "208adf11ce37d06ccd2871411515d2342fd7c88cc054a70828329983a9f817af",
+    "ls_netontwerp_wizard/project_presentation.py": "4d7920ee89a25f6c852d9adb3a04e96e2966a5ae8c70f44f9811378a2604b2ec",
+    "ls_netontwerp_wizard/provider.py": "40cb3d1eeb8aad610c6323c3134df113f19c73402c8b2e2069ff9cad8ea57254",
+    "ls_netontwerp_wizard/repeated_correction_fix.py": "64db26a3671a94ba8e167f9217308e1f326c5ef9f22d2e21eb8ad765f0c6b927",
+    "ls_netontwerp_wizard/retention_schema.py": "f8f1ac30fea7315d40cb006c85b43295620fc2e2c8285a573523aa30dfd055e8",
+    "ls_netontwerp_wizard/reuse_first_routing.py": "b9e10560f6665455ef17156e1097893306b70f798245d76375dec382910810fe",
+    "ls_netontwerp_wizard/review_retention.py": "152266f90e1225e05f5505e6c6ab0b29182fa2c663002611b173fcbfcf59e617",
+    "ls_netontwerp_wizard/schema_dxf.py": "63650eabaac28bbc1c19d5a37aa7e9f9ed3fb73e5bc3d6a53d9f287b169e0a75",
+    "ls_netontwerp_wizard/schema_linking.py": "96959f74f7026e60bb2c4f348e8e00c5c70e671d410fe53e5ba64f732f18e4b4",
+    "ls_netontwerp_wizard/scope_contrast_colors.py": "83c4ce8531849921edbf9042bbf04dfc1eefdd061d0b1ccf1f499408d82bc96e",
+    "ls_netontwerp_wizard/scope_layout_page.py": "3cc22fa4c084504072490e7f718db7d88396f15543f3cb52e74a92cbac83bd1f",
+    "ls_netontwerp_wizard/station_name_csv.py": "abb286861f14bafbc128c785ebbff6ba861a639ea9305a4297031abb06ee778e",
+    "ls_netontwerp_wizard/station_policy.py": "93a34f659e090d0563d70018b7bd42a0e7020c3271bb4159025bd6bb1287603c",
+    "ls_netontwerp_wizard/station_symbology.py": "760aa51039d6e5d37b573f8900046189894e52be550e7ba86efbe932aa7fcfe0",
+    "ls_netontwerp_wizard/themed_dialog.py": "cb5eeff6df53b9dbd86d687c5268ee1df145a6fa6edaf6d56c85b098180ec66a",
+    "ls_netontwerp_wizard/ui_theme.py": "34bedd0ccdf8ad6616ed501874707f84d35c46ab585ada02320c6ff23727c8ea",
+    "ls_netontwerp_wizard/workflow.py": "33b3a5207002d3b5335d67bc29ecefde56cfbfa78ac3063bb240eb71f419f7a3",
+    "ls_netontwerp_wizard/zero_current_page.py": "3584372edb69358b494b4772c1687915f43b8adc33b682f6626989dea0ad61cb"
+  },
+  "harness_sha256": {
+    "test_usability_integration.py": "50afcfd88c4cf4db24142c562710c723a53239d7f0415a226ed849757d5cc2c1",
+    "test_performance_integration.py": "f8269228112aedd638b00f52e67f02d8a54cb8597d14482dcaa86d9a7f54bc46",
+    "test_cluster_editing_integration.py": "a76e9552ff8b96a9004edb9ee00bc9139a23f373df47592fe657e1f2691d0d90"
+  },
+  "limitations": [
+    "Real native PyQGIS, Qt, processing algorithms and GeoPackage providers were used on Linux with offscreen Qt.",
+    "QGIS Desktop crashes before its first code checkpoint even without plugin imports; a virtual display cannot bind sockets in this environment. No passed QGIS Desktop or Windows/Citrix installation claim is made.",
+    "Current calculation was verified for repeat consistency and changed tables; v1.33.14 does not claim another current-calculation speedup over v1.33.13.",
+    "The 30-to-0 scan result is a native provider-call count for an older labelled preparation source alongside result layers, not a timing benchmark.",
+    "Snapshot reuse reduces duplicated files and layers; no save-time improvement is claimed."
+  ]
+}

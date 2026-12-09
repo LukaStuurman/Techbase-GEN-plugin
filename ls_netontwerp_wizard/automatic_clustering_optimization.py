@@ -118,6 +118,23 @@ _DISTANCE_FULL_CACHE_BYTES = 128 * 1024 * 1024
 _DISTANCE_COMPACT_CACHE_BYTES = 64 * 1024 * 1024
 _DISTANCE_WORK_BYTES = 64 * 1024 * 1024
 
+# Compact candidate trials perform many short Python/NumPy operations. Running
+# those loops concurrently costs more interpreter/thread hand-offs than useful
+# parallel work. Keep larger distance matrices on the existing parallel path.
+_PARALLEL_CANDIDATE_MIN_VALUES = 1_000_000
+
+
+def _candidate_scan_workers(thread_budget, candidate_count, unit_count, source_count):
+    """Use the QGIS budget as a ceiling, with serial compact candidate scans."""
+    available = min(max(1, int(thread_budget)), max(1, int(candidate_count)), 24)
+    # Include source-to-demand and source-to-source matrices, plus both
+    # temporary member-cost matrices in the worst case that all units belong
+    # to one station. This is a conservative work estimate, not a RAM limit.
+    values = int(source_count) * (3 * int(unit_count) + int(source_count))
+    if values <= _PARALLEL_CANDIDATE_MIN_VALUES:
+        return 1
+    return available
+
 
 def _install_distance_cache(engine) -> None:
     """Reuse exact source distances across changing candidate/target subsets."""
@@ -568,6 +585,13 @@ def _make_greedy_solver(engine):
                 return (evaluated[4], candidate_index, trial, evaluated)
             return None
 
+        def candidate_progress(completed, total):
+            # Report real completed checks without refreshing the interface on
+            # every small trial. Route/capacity decisions themselves are intact.
+            interval = max(1, int(total) // 8)
+            if completed == total or completed % interval == 0:
+                engine.log(f"Kandidaatcontrole: {completed}/{total} afgerond.")
+
         pending_removals: list[int] = []
         existing_count = len(existing_source_indices_arr)
         while selected:
@@ -603,19 +627,26 @@ def _make_greedy_solver(engine):
                     index for index in pending_removals if index in selected
                 ]
                 carried_valid = []
-                carry_workers = min(
-                    max(1, int(engine.CPU_THREADS)), len(ordered_pending), 24
+                carry_workers = _candidate_scan_workers(
+                    engine.CPU_THREADS, len(ordered_pending), len(loads_arr),
+                    existing_count + len(selected),
+                )
+                engine.log(
+                    f"{len(ordered_pending)} eerder bruikbare kandidaatstations "
+                    "opnieuw controleren..."
                 )
                 if carry_workers > 1:
                     with ThreadPoolExecutor(max_workers=carry_workers) as executor:
-                        for result in executor.map(evaluate_removal, ordered_pending):
+                        for completed, result in enumerate(executor.map(evaluate_removal, ordered_pending), 1):
                             if result is not None:
                                 carried_valid.append(result)
+                            candidate_progress(completed, len(ordered_pending))
                 else:
-                    for candidate_index in ordered_pending:
+                    for completed, candidate_index in enumerate(ordered_pending, 1):
                         result = evaluate_removal(candidate_index)
                         if result is not None:
                             carried_valid.append(result)
+                        candidate_progress(completed, len(ordered_pending))
                 if carried_valid:
                     ordered_carried = [
                         value[1]
@@ -660,28 +691,31 @@ def _make_greedy_solver(engine):
                 pending_removals = []
 
             valid_removals = []
-            removal_workers = min(
-                max(1, int(engine.CPU_THREADS)), len(selected), 24
+            removal_workers = _candidate_scan_workers(
+                engine.CPU_THREADS, len(selected), len(loads_arr),
+                existing_count + len(selected),
+            )
+            engine.log(
+                f"{len(selected)} kandidaatstations controleren op capaciteit "
+                "en bereikbaarheid..."
             )
             if removal_workers > 1 and len(selected) > 1:
-                engine.log(
-                    f"{len(selected)} onafhankelijke kandidaatcontroles met "
-                    f"{removal_workers} CPU-threads uitvoeren..."
-                )
                 with ThreadPoolExecutor(max_workers=removal_workers) as executor:
                     futures = {
                         executor.submit(evaluate_removal, candidate_index): candidate_index
                         for candidate_index in selected
                     }
-                    for future in as_completed(futures):
+                    for completed, future in enumerate(as_completed(futures), 1):
                         result = future.result()
                         if result is not None:
                             valid_removals.append(result)
+                        candidate_progress(completed, len(selected))
             else:
-                for candidate_index in selected:
+                for completed, candidate_index in enumerate(selected, 1):
                     result = evaluate_removal(candidate_index)
                     if result is not None:
                         valid_removals.append(result)
+                    candidate_progress(completed, len(selected))
             if not valid_removals:
                 break
 

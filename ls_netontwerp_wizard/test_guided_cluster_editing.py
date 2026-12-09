@@ -209,10 +209,13 @@ def main():
         guide.choose_action("assign");source.selectByIds([2]);guide.commit.click()
         assert not guide.failed and host._manual_coverage(editor)==(2,2)
         # Project-building failures return to preparation with usable controls.
+        workflow_controls = (host.run_button, host.cluster_button, host.edit_values_button)
+        workflow_enabled = [button.isEnabled() for button in workflow_controls]
         with patch.object(WorkflowRunner,"cluster",side_effect=RuntimeError("Project opbouwen geweigerd")),patch.object(QMessageBox,"critical") as critical_error:
             host._run_manual_clustering_from_editor()
             critical_error.assert_called_once()
-        assert editor.mode=="prepare" and host.run_button.isEnabled() and host.cluster_button.isEnabled()
+        assert editor.mode=="prepare" and editor.dashboard_manual_cluster_button.isEnabled()
+        assert [button.isEnabled() for button in workflow_controls] == workflow_enabled
         # The actual full-manual dispatcher honors plan coverage, switches
         # back to result mode and keeps the workflow for later edits.
         def completed_workflow(_runner,state):
@@ -229,12 +232,13 @@ def main():
         with patch.object(WorkflowRunner,"cluster",completed_workflow),patch.object(editor,"enforce_prepared_clusters",side_effect=failed_enforcement),patch.object(QMessageBox,"information") as success,patch.object(QMessageBox,"warning") as warning:
             host._run_manual_clustering_from_editor()
             success.assert_not_called();warning.assert_called_once()
-        assert guide.failed and host.edit_values_button.isEnabled() and host.run_button.isEnabled()
+        assert guide.failed and [button.isEnabled() for button in workflow_controls] == workflow_enabled
         host._open_visual_cluster_editor("prepare","new")
         with patch.object(WorkflowRunner,"cluster",completed_workflow),patch.object(editor,"enforce_prepared_clusters",side_effect=enforced),patch.object(QMessageBox,"information"),patch.object(QMessageBox,"critical",side_effect=critical),patch.object(QMessageBox,"warning") as warning:
             host._run_manual_clustering_from_editor()
             warning.assert_not_called()
         assert editor.mode=="result" and host.prepared_state["status"]=="gereed"
+        assert not guide.commit.isEnabled(), "Resultaat zonder selectie mag geen oude voorbereidingsactie aanbieden"
         if "--preview" in sys.argv:
             host.resize(1180,820);host.show();app.processEvents()
             host._open_visual_cluster_editor("result","move");points.selectByIds([4]);guide.target_combo.setCurrentIndex(guide.target_combo.findData(3));app.processEvents()

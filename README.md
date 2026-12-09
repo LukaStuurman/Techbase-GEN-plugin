@@ -26,9 +26,13 @@ in [test bestanden](test%20bestanden) en
 Zie [de testverantwoording met Den Dungen](DEN_DUNGEN_SCOPE_INTEGRATION.md)
 voor de uitgevoerde volledige berekening, layoutcontroles en testbeperkingen.
 
-## Laatste versie: 1.33.13
+## Laatste versie: 1.33.14
 
-[Download de QGIS-plugin](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/download/v1.33.13/ls_netontwerp_wizard-1.33.13.zip) · [Release](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.13)
+[Download de QGIS-plugin](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/download/v1.33.14/ls_netontwerp_wizard-1.33.14.zip) · [Release](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.14)
+
+**Nieuw in 1.33.14:** sneller kandidaatstations beoordelen bij compacte clusteringen, met aantallen afgeronde controles tijdens het zoeken. Selecteren in de clustereditor leest verborgen voorbereidingslagen niet meer opnieuw in. Een selectie die al bij het doelstation hoort krijgt duidelijke uitleg. Een actieve berekening blijft zichtbaar en kan niet door een tweede start worden doorkruist. Herhaald opslaan hergebruikt een ongewijzigd plangebied; gewijzigde vlakken of selecties krijgen een nieuwe kopie. Beschadigde kaarttegels worden opnieuw opgehaald. Zie [de herhaaltests, prestatiemeting en controle van de uitvoer](USABILITY_1_33_14.md).
+
+De volledige clusteringfase vanaf dezelfde voorbereide Den Dungen-invoer duurt in deze meetronde **185,90 seconden met v1.33.13** en **101,82 en 85,98 seconden met v1.33.14**. Beide nieuwe runs leveren exact dezelfde **15 resultaattabellen en 600dpi-kaartpixels**. De losse solver daalt van **127,73 naar 36,44 seconden**. Daarnaast slagen vier echte bewerkingsgevallen, drie verplaatsingen met exact terugdraaien in hetzelfde project, tien identieke plangebiedopslagen en drie ontwerpstroomberekeningen met een gewijzigde tabel en terugzetten. De volledige Desktop-applicatie kon in deze omgeving niet starten, ook zonder plugin; native PyQGIS/Qt en de plugin-ZIP zijn wel gecontroleerd.
 
 **Nieuw in 1.33.13:** sneller automatisch clusteren, sneller ontwerpstroom berekenen en minder onnodige tekenacties bij de overzichtskaart. De volledige Den Dungen-clustering vanaf voorbereide invoer daalt van **289,02 naar 95,28 seconden (67,0% korter)**, met exact dezelfde 324 opgeslagen achtergrondtegels. Alle 15 resultaattabellen en de kaartpixels zijn gelijk. De losse clusteringberekening daalt van **141,63 naar 67,41 seconden** en de mediaan van de ontwerpstroomberekening inclusief opslaan van **0,98 naar 0,50 seconde**. De kaart behoudt 600 dpi. Verplaatste aansluitingen en verschillende coördinatenstelsels worden correct gekoppeld; annulering en schrijffouten worden niet meer als een afgeronde berekening gemeld. De volledige verwerking, meetopzet en beperkingen staan in [de prestatie- en validatieverantwoording](PERFORMANCE_1_33_13.md).
 
