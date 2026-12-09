@@ -26,9 +26,13 @@ in [test bestanden](test%20bestanden) en
 Zie [de testverantwoording met Den Dungen](DEN_DUNGEN_SCOPE_INTEGRATION.md)
 voor de uitgevoerde volledige berekening, layoutcontroles en testbeperkingen.
 
-## Laatste versie: 1.33.11
+## Laatste versie: 1.33.12
 
-[Download de QGIS-plugin](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/download/v1.33.11/ls_netontwerp_wizard-1.33.11.zip) · [Release](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.11)
+[Download de QGIS-plugin](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/download/v1.33.12/ls_netontwerp_wizard-1.33.12.zip) · [Release](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.12)
+
+**Nieuw in 1.33.12:** aansluitingen overzetten met **Sleuven en routes automatisch aanpassen** standaard aan. De bron- en doelroutes worden gezamenlijk opnieuw verdeeld; waar nodig zoekt de plugin ook een andere route voor betrokken buurclusters. Een blokkade toont de regel, oorzaak, locatie en herstelactie, met **Toon probleem op kaart** en waar mogelijk **Toch toepassen…**. Bewuste uitzonderingen blijven zichtbaar na heropenen. De vier resultaatlagen worden samen opgeslagen, met behoud van undo. [Werkwijze en codecontrole](CLUSTER_EDITING_1_33_12.md) · [Echte Den Dungen-tests](DEN_DUNGEN_CLUSTER_EDITING_VALIDATION.md).
+
+Selecteer aansluitingen, kies het doelstation en laat automatisch aanpassen aanstaan. De plugin gebruikt bestaande sleuven en verandert alleen de gekozen aansluitingstoewijzingen. Bij een blokkade kun je de probleemplek bekijken, de genoemde oorzaak herstellen of uitsluitend de getoonde regel bewust uitzonderen. Een ontbrekende fysieke netwerkverbinding vraagt om een echte herstelsleuf of een ander bereikbaar station.
 
 **Nieuw in 1.33.11:** de zelfstandige stationskoppeling uit DXF/LS-schema is verwijderd. De Lovion-macro blokkeert niet meer op OCR-herkenning van het net ingevoerde stationsnummer. De codecontrole herstelt daarnaast fouten bij Scope-opslag, projectwissels, sleuven in verschillende coördinatenstelsels, CSV-invoer en afgebroken workflowopslag. [Codecontrole en validatie](PLUGIN_REVIEW_1_33_11.md).
 

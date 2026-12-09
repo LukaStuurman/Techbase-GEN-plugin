@@ -1,30 +1,44 @@
-# LS Netontwerp Wizard v1.33.11
+# LS Netontwerp Wizard v1.33.12
 
-## Stationskoppeling en Lovion
+## Aansluitingen eenvoudiger overzetten
 
-- **1.4. Voedend station uit LS-schema** en de zelfstandige DXF-schemastationskoppeling zijn verwijderd, inclusief de bijbehorende dashboardingangen, vergelijkings-, schrijf-, rapport- en undo-routes.
-- Na het invoeren van een stationsnummer wacht de Lovion-macro **500 ms** en gaat door naar **EXPLORE → Start query**. De onbetrouwbare OCR-controle op exact het net ingevoerde nummer is verwijderd. Werkelijk mislukte invoer, annuleren, zoekresultaten en export worden nog gecontroleerd.
+- **Sleuven en routes automatisch aanpassen** staat standaard aan in de visuele editor, de klassieke correctiepagina en het gezamenlijke clusterbeheer.
+- Bron- en doelroutes worden opnieuw verdeeld over bestaande sleuven. De plugin probeert andere routevolgordes en kan aantoonbaar blokkerende buurclusters herrouteren. De aansluitingen van die buurclusters blijven bij hun eigen station.
+- Ook de maximale routelengte telt mee tijdens het zoeken: een eerste vrije maar te lange route stopt het zoeken niet meteen.
+- Bij een blokkade staan **Regel**, **Waarom**, **Waar** en **Oplossen** op dezelfde pagina. **Toon probleem op kaart** zoomt en markeert zonder je verplaatsingsselectie te wijzigen.
+- **Toch toepassen…** vraagt alleen om de getoonde, benoemde regelafwijkingen. Die worden bij het project bewaard en na heropenen herkenbaar getoond. Een gewijzigd voorstel kan een eerdere bevestiging niet hergebruiken.
+- Capaciteit, lengte, gedeelde routes en gebiedssamenhang kunnen bewust worden uitgezonderd. Een ontbrekende fysieke netwerkverbinding blijft geblokkeerd; de oude rechte noodlijn is verwijderd.
 
-## Hersteld bij de codecontrole
+## Betrouwbaar toepassen en herstellen
 
-- Workflowopslag vervangt de bestaande JSON pas nadat het nieuwe bestand volledig is geschreven; een schrijffout beschadigt de vorige workflow niet.
-- Herstelsleuven behouden het oorspronkelijke CRS, attributen, opmerkingen en open bewerkingen. Tijdelijke tekenlagen komen na opslaan en heropenen niet meer leeg terug.
-- Uitgestelde tekenacties kunnen een nieuwe tekening niet meer verwerken of annuleren. Verwijderde lagen, sluiten en plugin-unload worden veilig afgehandeld.
-- Een mislukte buurtgebied-schrijfactie herstelt de vorige Scope-filter, tabel, kleuren en kaartuitsnede. Ontbrekende gebiedsbestanden laten geen nieuwe snapshotlagen achter.
-- Sluiten van een oude layouteditor kan na een projectwissel geen nieuw project overschrijven. Een callback van een verwijderd pluginvenster stopt zonder verdere opslag.
-- Stationsnamen met voorloopnullen worden beschermd tegen numerieke kolommen. BAG-import weigert ontbrekende CRS-informatie en onvolledige dubbelcontrole door een laagfilter.
-- Excel-CSV's in UTF-16 worden correct gelezen. Dubbele kolomkoppen, meerdere ID-kolommen en beschadigde tekst worden vóór bewerken gemeld.
+- De vier resultaatlagen worden in één database-transactie opgeslagen. Hiervoor gebruikt de correctie de ongefilterde lagen uit hetzelfde `clustering_ontwerp.gpkg`; losse of gefilterde resultaatlagen krijgen vooraf een herstelmelding.
+- De beheerpagina bewaart de eerdere regeluitleg bij undo. Terugzetten werkt ook na opnieuw openen en overschrijft geen latere ontwerp- of beleidswijzigingen.
+- Een gecontroleerd voorstel met afwijkingen zegt duidelijk dat het nog niet is toegepast. Een volgende controle die alleen stationsbeleid verandert, houdt eerdere afwijkingen zichtbaar.
+- Bij een kaart- of layoutfout na geslaagd opslaan blijft het toegepaste ontwerp behouden. Een nieuw aangemaakt cluster wordt dan niet meer ten onrechte als tijdelijk record verwijderd.
+- Een mislukte nieuwe-clusterpoging houdt de gekozen stationslocatie vast, zodat een gerichte uitzondering opnieuw kan worden toegepast.
 
-## Validatie
+## Getest met echte Den Dungen-resultaten
 
-**42 gerichte controles** slagen: tekenacties (8), workflowpersistentie (7), Scope-foutpaden (5), CSV/BAG-invoer (13), behouden schema-parsers (3) en Lovion-stationsinvoer (6). Bestaande native QGIS-tests voor interface, Scope, sleuven, netwerk en stationspresentatie slagen eveneens. Alle suites zijn opgenomen in de automatische GitHub-controle.
+De native proef gebruikt **QGIS 3.40.6**, echte Qt-widgets, geïsoleerde rekenprocessen en GeoPackages met **2.763 aansluitingen en 63 stations**. Getest zijn werkelijk toepassen, weigeren, bevestigen, opslaan, QGZ heropenen en undo. De oorspronkelijke 23 resultaatbestanden blijven ongewijzigd.
 
-De handmatige stationskoppelproef is opnieuw met de echte Den Dungen-data uitgevoerd. Na drie proefkoppelingen en één herkoppeling zijn alle bronwaarden hersteld; de volledige tabel met 2.763 aansluitingen en de import-/resultaat-GeoPackages zijn ongewijzigd. De volledige clustering is in de vorige release gevalideerd en hiervoor niet herhaald.
+Een normale verplaatsing is volledig toegepast in **11,16 s** en exact teruggezet in **0,81 s**. De gewijzigde clusters behouden aantoonbaar aangesloten routes zonder gedeelde route of segmenten buiten het bestaande netwerk. Een echte capaciteitsoverschrijding wordt eerst geweigerd en daarna uitsluitend met de bevestigde capaciteitsuitzondering toegepast; die melding blijft na heropenen zichtbaar.
 
-De lokale tests gebruiken QGIS 3.40.6 en PowerShell 7.5.4. De PowerShell-parser en productiefunctie zijn echt uitgevoerd met gesimuleerde GUI-grenzen; er is geen live Lovion-/Windows-/Citrix-sessie bediend. Een zelfstandige QGIS Desktop-kliktest en QGIS 4 zijn hier niet bewezen. [Volledige codecontrole en testverantwoording](https://github.com/LukaStuurman/Techbase-GEN-plugin/blob/v1.33.11/PLUGIN_REVIEW_1_33_11.md).
+In een afzonderlijke rekenkernelmeting met uitgestelde gebiedsopbouw daalt dezelfde verplaatsing van **11,06 s naar 2,81 s**. Dat is geen algemene snelheidsbelofte voor de volledige interface. Alternatieve routevolgordes en het vrijmaken van een buurroute zijn daarnaast met gecontroleerde geometrische regressies bewezen.
+
+De nieuwe automatische tests omvatten **8 backendregressies**, **10 native worker-/transactietests**, de uitgebreide Qt-feedbacktest en de bestaande tests voor de begeleide editor, voortgang, clusterbeheer en de extra clusterbewerkingen. De automatische GitHub-controle voert deze naast de bestaande plugincontroles uit.
+
+[Codecontrole en werkwijze](https://github.com/LukaStuurman/Techbase-GEN-plugin/blob/v1.33.12/CLUSTER_EDITING_1_33_12.md) · [Den Dungen-validatie en bewijsgrenzen](https://github.com/LukaStuurman/Techbase-GEN-plugin/blob/v1.33.12/DEN_DUNGEN_CLUSTER_EDITING_VALIDATION.md)
+
+## Gebruik en grenzen
+
+Selecteer aansluitingen, kies het doelstation en laat automatisch aanpassen aanstaan. Bij een blokkade bekijk je de probleemplek en herstelactie, of kies je de expliciete uitzondering. Ontbreekt een netwerkverbinding, teken of herstel dan eerst een echte sleuf.
+
+De zoekactie is begrensd tot 24 routepogingen en 6 extra buurclusters. Zij kan daarom niet iedere theoretisch mogelijke exclusieve indeling garanderen. Een zelfstandige QGIS Desktop-kliktest op Windows/Citrix en QGIS 4 zijn voor deze release niet uitgevoerd; de genoemde native QGIS-tests zijn wel daadwerkelijk uitgevoerd.
+
+De Scope-voorbereiding, aparte buurtgrens, verwijderde DXF-schemastationskoppeling en Lovion-fix uit de vorige releases blijven aanwezig.
 
 ## Installatie
 
-Download **ls_netontwerp_wizard-1.33.11.zip** en installeer via **QGIS → Plugins → Plugins beheren en installeren → Installeren vanuit ZIP**. Herstart QGIS.
+Download **ls_netontwerp_wizard-1.33.12.zip** en installeer via **QGIS → Plugins → Plugins beheren en installeren → Installeren vanuit ZIP**. Herstart QGIS en open het berekende clusteringproject.
 
-[Vorige release v1.33.10](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.10)
+[Vorige release v1.33.11](https://github.com/LukaStuurman/Techbase-GEN-plugin/releases/tag/v1.33.11)

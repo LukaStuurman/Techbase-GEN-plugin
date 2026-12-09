@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime
 from pathlib import Path
@@ -70,6 +71,10 @@ class VisueleClusterEditorDialog(QDialog):
         self._new_station_geometry_crs = None
         self.requested_mode = None
         self._active_cluster_feedback = None
+        self._active_edit_override_checks = set()
+        self._edit_retry_checks = set()
+        self._edit_failure_context = None
+        self._edit_attempt_context = None
 
         self.setWindowTitle("LS Netontwerp – visuele handmatige clustereditor")
         self.setMinimumWidth(780)
@@ -192,6 +197,14 @@ class VisueleClusterEditorDialog(QDialog):
         options_group = QGroupBox("3. Veiligheidscontroles")
         self.options_group = options_group
         options = QFormLayout(options_group)
+        self.auto_reroute = QCheckBox("Sleuven en routes automatisch aanpassen")
+        self.auto_reroute.setChecked(True)
+        self.auto_reroute.setToolTip(
+            "Bereken de bron- en doelroutes samen opnieuw. Probeer ook andere "
+            "routevolgordes en betrokken buurclusters als een bestaande route "
+            "de verplaatsing blokkeert. De aansluitingen blijven bij hun gekozen station."
+        )
+        options.addRow(self.auto_reroute)
         self.remove_source_cluster = QCheckBox(
             "Hele broncluster(s) samenvoegen en verwijderen"
         )
@@ -446,6 +459,13 @@ class VisueleClusterEditorDialog(QDialog):
         self._refresh_pre_cluster_choices()
         self.guide.refresh_layers()
         self._refresh_preview()
+        self._edit_failure_context = None
+        self._edit_retry_checks.clear()
+        if self.mode == "result":
+            from .cluster_editing_feedback import load_project_diagnostics
+            self.guide.issue_feedback.set_diagnostics(load_project_diagnostics(self.layers), applied=True)
+        else:
+            self.guide.issue_feedback.clear()
         if preparation_error:
             self._set_status("De bronlagen konden niet worden heropend: " + preparation_error, True)
 
@@ -983,6 +1003,8 @@ class VisueleClusterEditorDialog(QDialog):
                 "ALLEEN_GESELECTEERDE_ROUTES": False,
                 "ROUTE_CLUSTERS": "",
                 "ALLES_TOESTAAN": False,
+                "SLEUVEN_AUTOMATISCH_AANPASSEN": self.auto_reroute.isChecked(),
+                "REGELUITZONDERINGEN": json.dumps(sorted(self._active_edit_override_checks)),
                 "CONTROLE_MAX_ONTWERPSTROOM": self.check_capacity.isChecked(),
                 "CONTROLE_MAX_KABELLENGTE": self.check_route.isChecked(),
                 "CONTROLE_ROUTES_ANDERE_CLUSTERS": self.block_other.isChecked(),
@@ -1005,21 +1027,36 @@ class VisueleClusterEditorDialog(QDialog):
             return
         self.apply_button.setEnabled(False)
         self._set_status("Clusterwijziging controleren en herberekenen…")
+        standalone = not self.guide.busy
         try:
+            if standalone:
+                from .cluster_management import fingerprint
+                self._edit_attempt_context = (self._edit_context_key(), fingerprint(self.layers))
             result = self._run_existing_correction()
             moved = int(result.get("VERPLAATST_AANTAL", len(connections)) or 0)
             target = str(result.get("DOELSTATION", "") or "").strip()
+            summary = self._show_edit_result(result)
+            exceptions = summary.get("applied_overrides", [])
+            rerouted = summary.get("rerouted_clusters", [])
+            warnings = summary.get("post_commit_warnings", [])
             self._set_status(
                 f"Gereed: {moved} aansluiting(en) verplaatst"
                 + (f" naar {target}." if target else ".")
                 + " Routes, statistieken en clustergebieden zijn bijgewerkt."
+                + (f" Routes van {len(rerouted)} cluster(s) opnieuw verdeeld." if rerouted else "")
+                + (" Toegepast met bewuste afwijkingen; zie de regeluitleg hieronder." if exceptions else "")
+                + (" Let op: " + " ".join(map(str, warnings)) if warnings else "")
             )
-            self.status_label.setStyleSheet("color:#2e7d32; font-weight:700;")
+            self.status_label.setStyleSheet(
+                "color:#8a5200; font-weight:700;" if exceptions or warnings else "color:#2e7d32; font-weight:700;"
+            )
             if self.iface is not None:
                 self.iface.mapCanvas().refresh()
         except Exception as exc:
-            self._error(f"Clusterwijziging geweigerd of mislukt: {exc}")
+            self._error(exc, prefix="Clusterwijziging geweigerd of mislukt: ")
         finally:
+            if standalone:
+                self._edit_attempt_context = None
             self._refresh_preview()
 
     @staticmethod
@@ -1188,6 +1225,16 @@ class VisueleClusterEditorDialog(QDialog):
             _ = (area_id, route_id)
             self.layers["STATIONS"].selectByIds([station_id])
             result = self._run_existing_correction(remove_source_cluster=False)
+        except Exception:
+            self._delete_cluster_placeholders(cluster)
+            raise
+
+        # The worker has committed the four dependent tables together. From
+        # here on these are real cluster records, not disposable placeholders.
+        from .cluster_editing_feedback import parse_diagnostics
+        summary = parse_diagnostics(result)
+        warnings = list(summary.get("post_commit_warnings", []))
+        try:
             self._add_cluster_renderer_category(cluster)
             HandmatigeClusterCorrectieAlgorithm._refresh_project_layout_after_correction(
                 self.layers["AANSLUITINGEN"],
@@ -1195,21 +1242,26 @@ class VisueleClusterEditorDialog(QDialog):
                 self.layers["GEBIEDEN"],
                 self.layers["KABELROUTES"],
             )
-            self._set_status(
-                f"Gereed: nieuw cluster {cluster} met station {kva:g} kVA gemaakt. "
-                f"{int(result.get('VERPLAATST_AANTAL', 0) or 0)} aansluiting(en) "
-                f"zijn toegewezen. Extra herstelkopie: {snapshot}"
-            )
+        except Exception as exc:
+            warnings.append(f"Het nieuwe cluster is opgeslagen. Ververs de kaartopmaak en layout opnieuw: {exc}")
+        summary["post_commit_warnings"] = warnings
+        result["DIAGNOSTIEK_JSON"] = json.dumps(summary, ensure_ascii=False)
+        summary = self._show_edit_result(result)
+        self._set_status(
+            f"Gereed: nieuw cluster {cluster} met station {kva:g} kVA gemaakt. "
+            f"{int(result.get('VERPLAATST_AANTAL', 0) or 0)} aansluiting(en) "
+            f"zijn toegewezen. Extra herstelkopie: {snapshot}"
+            + (" Toegepast met bewuste afwijkingen; zie de regeluitleg hieronder." if summary.get("applied_overrides") else "")
+            + (" Let op: " + " ".join(map(str, summary["post_commit_warnings"])) if summary.get("post_commit_warnings") else "")
+        )
+        if not summary.get("applied_overrides") and not summary.get("post_commit_warnings"):
             self.status_label.setStyleSheet("color:#2e7d32; font-weight:700;")
-            self._new_station_geometry = None
-            self._new_station_geometry_crs = None
-            self.location_label.setText("Nog geen nieuwe stationslocatie gekozen.")
-            self.new_cluster_name.setText(self._next_manual_cluster_name())
-            if self.iface is not None:
-                self.iface.mapCanvas().refresh()
-        except Exception:
-            self._delete_cluster_placeholders(cluster)
-            raise
+        self._new_station_geometry = None
+        self._new_station_geometry_crs = None
+        self.location_label.setText("Nog geen nieuwe stationslocatie gekozen.")
+        self.new_cluster_name.setText(self._next_manual_cluster_name())
+        if self.iface is not None:
+            self.iface.mapCanvas().refresh()
 
     def _source_station_name_field(self):
         layer = self.source_stations
@@ -1601,13 +1653,100 @@ class VisueleClusterEditorDialog(QDialog):
                 self._create_prepared_cluster(cluster, kva)
             self._refresh_preview()
         except Exception as exc:
-            self._error(f"Nieuw cluster maken mislukt: {exc}")
+            self._error(exc, prefix="Nieuw cluster maken mislukt: ")
+
+    def _edit_context_key(self):
+        """The proposal to which a displayed failure and its exceptions belong."""
+        guide = getattr(self, "guide", None)
+        points = self.layers.get("AANSLUITINGEN")
+        stations = self.layers.get("STATIONS")
+        action = guide.action if guide is not None else "move"
+        return (
+            self.mode, action,
+            tuple(sorted(points.selectedFeatureIds())) if points is not None else (),
+            tuple(sorted(stations.selectedFeatureIds())) if stations is not None and action != "new" else (),
+            tuple((key, layer.id() if layer is not None else None) for key, layer in sorted(self.layers.items())),
+            self.auto_reroute.isChecked(), self.remove_source_cluster.isChecked(),
+            self.max_route.value(), self.check_capacity.isChecked(), self.check_route.isChecked(),
+            self.block_other.isChecked(), self.check_shared.isChecked(),
+            self.new_cluster_name.text(), self.new_cluster_kva.value(),
+            bytes(self._new_station_geometry.asWkb()) if self._new_station_geometry is not None else None,
+        )
+
+    def _clear_edit_failure(self):
+        self._edit_failure_context = None
+        self._edit_retry_checks.clear()
+        if hasattr(self, "guide"):
+            self.guide.issue_feedback.clear()
+
+    def _invalidate_edit_failure(self):
+        if self._edit_failure_context is not None and not self.guide.busy:
+            if self._edit_failure_context[0] != self._edit_context_key():
+                self._clear_edit_failure()
+
+    def _show_edit_result(self, result):
+        from .cluster_editing_feedback import parse_diagnostics, save_project_diagnostics
+        summary = parse_diagnostics(result)
+        self._edit_failure_context = None
+        self._edit_retry_checks.clear()
+        try:
+            persisted = save_project_diagnostics(self.layers, summary)
+        except Exception as exc:
+            summary.setdefault("post_commit_warnings", []).append(
+                f"De wijziging is toegepast, maar de regeluitleg kon niet in het project worden vastgelegd: {exc}. Bewaar de samenvatting uit de correctiemap."
+            )
+            persisted = summary
+        self.guide.issue_feedback.set_diagnostics(persisted, applied=True)
+        return summary
+
+    def _show_edit_issue_on_map(self, issue):
+        from .cluster_editing_feedback import show_issue_on_map
+        try:
+            shown = show_issue_on_map(self.iface, self.layers, issue)
+        except Exception as exc:
+            self._set_status(f"De probleemlocatie kon niet worden getoond: {exc}", True)
+            return
+        if not shown:
+            self._set_status("Deze probleemlocatie is niet beschikbaar op de kaart. Zie de locatie en herstelactie in de regeluitleg.", True)
+
+    def _retry_edit_with_overrides(self, checks):
+        from .cluster_editing_feedback import confirm_overrides
+        from .cluster_management import fingerprint
+        if self.guide.busy or not checks or self._edit_failure_context is None:
+            return
+        key, signature = self._edit_failure_context
+        if key != self._edit_context_key() or signature != fingerprint(self.layers):
+            self._clear_edit_failure()
+            self._set_status("De selectie, instellingen of het netwerk zijn gewijzigd. Controleer de wijziging opnieuw voordat je een uitzondering toepast.", True)
+            self.guide.refresh_preview()
+            return
+        approved = confirm_overrides(self, self.guide.issue_feedback.diagnostics)
+        if approved is None:
+            return
+        if self._edit_failure_context != (key, signature) or key != self._edit_context_key() or signature != fingerprint(self.layers):
+            self._clear_edit_failure()
+            self._set_status("De selectie, instellingen of het netwerk zijn tijdens de bevestiging gewijzigd. Controleer de wijziging opnieuw.", True)
+            self.guide.refresh_preview()
+            return
+        self._active_edit_override_checks = self._edit_retry_checks | set(approved)
+        try:
+            action = self.create_new_cluster if self.guide.action == "new" else self.apply_change
+            self.guide.run_task(action)
+        finally:
+            self._active_edit_override_checks = set()
+
+    def _retry_edit_with_rerouting(self):
+        if self.guide.busy:
+            return
+        self.auto_reroute.setChecked(True)
+        self.guide.execute()
 
     def _set_status(self, message, error=False):
         self.status_label.setText(message)
         self.status_label.setToolTip("")
         self.status_label.setStyleSheet(
-            "color:#b00020; font-weight:700;" if error else ""
+            "color:#b00020; font-weight:700;" if error else
+            "color:#8a5200; font-weight:700;" if any(word in str(message).casefold() for word in ("bewuste afwijkingen", "let op:")) else ""
         )
         if not (hasattr(self, "guide") and self.guide.busy):
             self.status_label.show()
@@ -1628,8 +1767,25 @@ class VisueleClusterEditorDialog(QDialog):
             )
         return text
 
-    def _error(self, message):
-        technical_message = str(message)
+    def _error(self, message, prefix=""):
+        from .cluster_editing_feedback import parse_diagnostics
+        diagnostics = parse_diagnostics(message)
+        technical_message = prefix + str(message)
+        if diagnostics.get("issues") and hasattr(self, "guide"):
+            from .cluster_management import fingerprint
+            self._edit_failure_context = self._edit_attempt_context or (self._edit_context_key(), fingerprint(self.layers))
+            self._edit_retry_checks = set(self._active_edit_override_checks)
+            self.guide.issue_feedback.set_diagnostics(
+                diagnostics, can_retry=not self.auto_reroute.isChecked()
+            )
+            self._set_status("De wijziging is niet toegepast. Bekijk de regel, probleemlocatie en herstelactie hieronder.", True)
+            self.status_label.setToolTip(prefix + str(diagnostics["issues"][0].get("message", "")))
+            if self.guide.busy:
+                self.guide.failed = True
+                self.guide.progress_bar.hide()
+                self.guide.progress_label.hide()
+            self.status_label.show()
+            return
         message = self._friendly_error(technical_message)
         self._set_status(message, True)
         if message != technical_message:

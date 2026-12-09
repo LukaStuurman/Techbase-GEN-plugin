@@ -1,14 +1,56 @@
-# LS Netontwerp Wizard 1.33.11
+# LS Netontwerp Wizard 1.33.12
 
-Deze versie verwijdert de zelfstandige DXF-schemastationskoppeling en de
-onbetrouwbare OCR-controle direct na het intypen van een Lovion-stationsnummer.
-De codecontrole verbetert daarnaast gegevensbehoud bij opslagfouten,
-projectwissels, CSV-import en sleufbewerkingen. De Scope en nieuwe sleuven
-kunnen vóór clustering worden voorbereid; hieronder staat de werkwijze.
+Deze versie maakt het verplaatsen van aansluitingen eenvoudiger: het gebruik
+van sleuven en de kabelroutes worden standaard automatisch aangepast. De editor
+toont een regelblokkade met oorzaak, locatie en herstelactie. Een bewust
+toegestane afwijking blijft bij het project zichtbaar. De Scope en nieuwe
+sleuven kunnen al vóór clustering worden voorbereid.
 
 Zie [de releasebeschrijving](RELEASE_NOTES.md) voor de wijzigingen en validatie.
-Installeer `ls_netontwerp_wizard-1.33.11.zip` via **Plugins beheren en installeren →
+Installeer `ls_netontwerp_wizard-1.33.12.zip` via **Plugins beheren en installeren →
 Installeren vanuit ZIP** en herstart QGIS.
+
+## Aansluitingen makkelijker overzetten
+
+1. Selecteer aansluitingen met de lasso of kies een hele cluster.
+2. Zoek of klik het doelstation. Het overzicht toont meteen de verwachte belasting.
+3. Laat **Sleuven en routes automatisch aanpassen** aanstaan en pas de wijziging toe.
+
+De plugin verdeelt de bron- en doelroutes opnieuw over de aanwezige sleuven.
+Als die elkaar blokkeren, probeert hij andere routevolgordes en kan hij de route
+van een blokkerende buurcluster meenemen. Aansluitingen van zo'n buurcluster
+blijven bij hun eigen station. Er worden geen nieuwe fysieke sleuven verzonnen.
+
+Een mislukte wijziging toont **Regel**, **Waarom**, **Waar** en **Oplossen**.
+**Toon probleem op kaart** zoomt naar de betrokken plek en markeert deze, terwijl
+je aansluitingen- en doelstationselectie behouden blijven. Je kunt je selectie,
+doelstation of sleuven aanpassen en opnieuw proberen. Een te hoge verwachte
+stationsbelasting heeft de actie **Controleer wijziging**, zodat de volledige
+regeluitleg bereikbaar blijft.
+
+**Toch toepassen…** toont welke regelafwijkingen je bewust accepteert. Alleen die
+regels worden voor dit ongewijzigde voorstel toegestaan. Capaciteit, maximale
+route, gedeelde sleufroute en losse delen van een clustergebied zijn afzonderlijke
+keuzes; andere controles blijven werken. Afwijkingen worden als zodanig gemeld
+en bij het project bewaard. Een later voorstel toont eerdere afwijkingen als
+historische melding. Bij een fysiek onderbroken netwerk is deze knop niet
+beschikbaar: herstel dan de echte sleuven via **5. Sleuven/routes openen** of
+kies een bereikbaar station.
+
+Dezelfde optie en regeluitleg zijn beschikbaar in de visuele editor, de klassieke
+correctiepagina en bij **Clustering aanpassen/stationsbeheer**. Die beheerpagina
+kan meerdere wijzigingen gezamenlijk controleren en toepassen. Een voorstel met
+uitzonderingen blijft herkenbaar als nog niet toegepast. **Ongedaan maken**
+herstelt de lagen, stationskeuzes en eerdere regeluitleg, ook na heropenen.
+
+Voor gezamenlijk opslaan gebruikt de correctie de vier ongefilterde resultaatlagen
+uit hetzelfde `clustering_ontwerp.gpkg`. Open het berekende clusteringproject
+opnieuw als losse lagen zijn gekozen; verwijder actieve filters op de
+berekeningslagen voordat je een correctie uitvoert. De apart getoonde Scope en
+het buitenstationsfilter voor die presentatie kunnen behouden blijven.
+
+Zie [de codecontrole](../CLUSTER_EDITING_1_33_12.md) en
+[de echte Den Dungen-proef](../DEN_DUNGEN_CLUSTER_EDITING_VALIDATION.md).
 
 ## Scope-layout en sleuven voorbereiden
 
@@ -576,12 +618,12 @@ Versie 1.5.6 voegt aan de handmatige correctie de optie `Hele broncluster
 samenvoegen en verwijderen` toe. Eén geselecteerde aansluiting identificeert
 de broncluster; alle aansluitingen daarvan verhuizen naar het geselecteerde
 doelstation en het oude station-, gebied- en routerecord worden uit de
-blijvende resultaatlagen verwijderd. De hoofdschakelaar `ALLES TOESTAAN`
-overrulet in één keer alle vier veiligheidscontroles. In het wizardvenster
-opent `4b. Vrij aanpassen` de tool direct met deze vrije modus actief. Als
-zelfs geen kabelpad tussen verschillende netcomponenten bestaat, gebruikt deze
-bewust vrije modus een gemelde directe correctieroute zodat de gekozen
-toewijzing toch altijd wordt uitgevoerd.
+blijvende resultaatlagen verwijderd. De historische hoofdschakelaar
+`ALLES TOESTAAN` kon alle vier veiligheidscontroles tegelijk uitschakelen.
+**Vanaf 1.33.12** worden werkelijke afwijkingen afzonderlijk vastgelegd en is de
+vroegere directe correctielijn bij een ontbrekend kabelpad verwijderd. Ook een
+bewuste uitzondering gebruikt een echte netwerkroute; een fysiek onderbroken
+verbinding blijft een blokkade.
 
 Versie 1.5.5 voorkomt dat de aparte handmatige-correctieworker vastloopt op
 volle Windows-uitvoerpipes. Voortgang en fouten worden tijdens het rekenen

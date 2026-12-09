@@ -1,5 +1,6 @@
 """UI-side batch I/O. Calculations run on snapshots, never live QGIS layers."""
 import json
+import os
 import subprocess
 import tempfile
 from datetime import datetime
@@ -17,6 +18,24 @@ from .algorithms.laagspanning_clustering_tool import LaagspanningClusteringAlgor
 NAMES = {"connections": "aansluitingen_geclusterd", "stations": "stations_ontwerp",
          "areas": "clustergebieden", "routes": "cluster_kabelroutes", "cables": "sleuven_genood"}
 RULES_PROPERTY = "LSNetontwerp/station_rules"
+
+
+class ClusterBatchError(ValueError):
+    """Readable UI error with the complete worker diagnosis attached."""
+
+    def __init__(self, message, diagnostics, log_path=None):
+        super().__init__(message)
+        self.diagnostics = diagnostics
+        self.log_path = str(log_path or "")
+
+
+def _write_summary(path, summary):
+    temporary = path.with_suffix(".json.tmp")
+    try:
+        temporary.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def station_rules():
@@ -45,7 +64,7 @@ def save_station_rules(rules):
     project.setDirty(True)
 
 
-def apply_snapshot(layers, path):
+def apply_snapshot(layers, path, *, ensure_sequence_field=False):
     """Apply the four tables in one SQLite transaction, retaining original FIDs.
 
     QGIS' OGR provider does not expose a shared QgsTransaction for GeoPackage.
@@ -57,8 +76,10 @@ def apply_snapshot(layers, path):
     keys = ("connections", "stations", "areas", "routes")
     if any(layers[key].isEditable() for key in keys):
         raise ValueError("Sla bestaande laagbewerkingen eerst op.")
-    paths = {str(Path(layers[key].source().split("|", 1)[0]).resolve()).casefold() for key in keys}
-    if len(paths) != 1 or not next(iter(paths)).endswith(".gpkg"):
+    if any(layers[key].subsetString() for key in keys):
+        raise ValueError("Verwijder eerst de laagfilters van de vier resultaatlagen; de correctie moet het volledige ontwerp controleren.")
+    paths = {os.path.normcase(str(Path(layers[key].source().split("|", 1)[0]).resolve())) for key in keys}
+    if len(paths) != 1 or not next(iter(paths)).casefold().endswith(".gpkg"):
         raise ValueError("Gebruik de resultaatlagen uit hetzelfde cluster-GeoPackage.")
     database = layers["connections"].source().split("|", 1)[0]
     tables = {}
@@ -99,6 +120,11 @@ def apply_snapshot(layers, path):
             source = NAMES[key]
             target_columns = connection.execute(f"PRAGMA main.table_info({quote(table)})").fetchall()
             source_columns = {row[1] for row in connection.execute(f"PRAGMA batch.table_info({quote(source)})")}
+            if ensure_sequence_field and key != "connections" and "Volgnummer" in source_columns and "Volgnummer" not in {row[1] for row in target_columns}:
+                # Optional sequence numbers are part of the same rollback as
+                # data/geometry; a later write failure must not change schema.
+                connection.execute(f"ALTER TABLE main.{quote(table)} ADD COLUMN Volgnummer INTEGER")
+                target_columns = connection.execute(f"PRAGMA main.table_info({quote(table)})").fetchall()
             primary = [row[1] for row in target_columns if row[5]]
             if len(primary) != 1 or "Bron_FID" not in source_columns:
                 raise ValueError(f"De oorspronkelijke objectnummers ontbreken in {source}.")
@@ -127,22 +153,34 @@ def apply_snapshot(layers, path):
         for key in keys:
             layer = layers[key]
             layer.dataProvider().forceReload()
+            layer.updateFields()
             layer.updateExtents()
             layer.triggerRepaint()
 
 
-def run_batch(layers, operations, directory, maximum_route, preview, feedback, rules=None):
+def run_batch(layers, operations, directory, maximum_route, preview, feedback, rules=None,
+              auto_reroute=True, override_checks=None):
     from .cluster_management import fingerprint
+    from .algorithms.laagspanning_clustering_lib.handmatige_correctie_runner import checked_overrides
+    override_checks = checked_overrides(override_checks)
     if not operations:
         raise ValueError("De wachtrij is leeg.")
     if any(layer.isEditable() for layer in layers.values() if layer is not None):
         raise ValueError("Sla bestaande bewerkingen in de invoerlagen eerst op.")
+    if any(layers[key].subsetString() for key in ("connections", "stations", "areas", "routes")):
+        raise ValueError("Verwijder eerst de laagfilters van de vier resultaatlagen; de correctie moet het volledige ontwerp controleren.")
+    paths = {os.path.normcase(str(Path(layers[key].source().split("|", 1)[0]).resolve()))
+             for key in ("connections", "stations", "areas", "routes")}
+    if len(paths) != 1 or not next(iter(paths)).casefold().endswith(".gpkg"):
+        raise ValueError("Gebruik de vier resultaatlagen uit hetzelfde clustering_ontwerp.gpkg; open het berekende clusteringproject opnieuw.")
     before = fingerprint(layers)
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     token = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     backup = directory / f"sessie_backup_{token}.gpkg"
     result = directory / f"sessie_resultaat_{token}.gpkg"
+    diagnostic_path = directory / f"sessie_diagnostiek_{token}.json"
+    summary_file = directory / f"sessie_samenvatting_{token}.json"
     with tempfile.TemporaryDirectory(prefix="ls_cluster_sessie_") as temp:
         temp = Path(temp)
         snapshot = temp / "invoer.gpkg"
@@ -155,8 +193,10 @@ def run_batch(layers, operations, directory, maximum_route, preview, feedback, r
             HandmatigeClusterCorrectieAlgorithm._write_layer_snapshot(layer, snapshot, name, context)
             inputs[name] = {"path": str(snapshot), "layer": name}
         config = {"inputs": inputs, "operations": operations, "max_route_m": maximum_route,
+                  "auto_reroute": bool(auto_reroute), "override_checks": sorted(override_checks),
                   "preview": preview, "station_rules": rules or {}, "backup_path": str(backup),
-                  "result_path": str(result), "summary_path": str(temp / "summary.json")}
+                  "result_path": str(result), "summary_path": str(temp / "summary.json"),
+                  "diagnostic_path": str(diagnostic_path)}
         config_path = temp / "opdracht.json"
         config_path.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
         runner = Path(__file__).parent / "algorithms/laagspanning_clustering_lib/batch_correction_runner.py"
@@ -190,9 +230,22 @@ def run_batch(layers, operations, directory, maximum_route, preview, feedback, r
         persistent_log = directory / f"sessie_{token}.log"
         persistent_log.write_text(text, encoding="utf-8")
         if process.returncode != 0 or not Path(config["summary_path"]).exists():
-            lines = text.strip().splitlines()
-            raise ValueError((lines[-1] if lines else "Het rekenproces stopte onverwacht.") + f" Log: {persistent_log}")
+            from .cluster_editing_feedback import parse_diagnostics
+            diagnostics = {}
+            if diagnostic_path.exists():
+                try:
+                    diagnostics = json.loads(diagnostic_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    pass
+            if not diagnostics:
+                diagnostics = parse_diagnostics(text)
+            messages = [str(issue.get("message", "")) for issue in diagnostics.get("issues", []) if issue.get("message")]
+            lines = [line for line in text.strip().splitlines() if not line.startswith("[CLUSTER_EDIT_DIAGNOSTICS]")]
+            message = "\n".join(dict.fromkeys(messages)) or (lines[-1] if lines else "Het rekenproces stopte onverwacht.")
+            raise ClusterBatchError(message + f" Log: {persistent_log}", diagnostics, persistent_log)
         summary = json.loads(Path(config["summary_path"]).read_text(encoding="utf-8"))
+        summary["applied"] = False
+        _write_summary(summary_file, summary)
     if not preview:
         if feedback.isCanceled():
             raise ValueError("Bewerking geannuleerd; het ontwerp is niet gewijzigd.")
@@ -201,4 +254,9 @@ def run_batch(layers, operations, directory, maximum_route, preview, feedback, r
         if rules is not None and rules != station_rules():
             raise ValueError("De stationskeuzes zijn tijdens de berekening aangepast. Het resultaat is niet toegepast.")
         apply_snapshot(layers, result)
+        summary["applied"] = True
+        try:
+            _write_summary(summary_file, summary)
+        except OSError as exc:
+            feedback.pushWarning(f"Het ontwerp is aangepast; de berekende samenvatting staat in {summary_file}, maar de toepassingsstatus kon niet worden bijgewerkt: {exc}")
     return summary, str(backup), str(result)

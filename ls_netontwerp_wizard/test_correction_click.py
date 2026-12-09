@@ -70,7 +70,15 @@ def main():
         assert cleaned_rows[0]["Station"] == "159.503" and cleaned_rows[0]["GebiedLabel"] == "159.503"
         assert cleaned_rows[0]["master_asset_id"] == "asset-1"
         assert QgsVariantUtils.isNull(cleaned_rows[1]["Station"]) or cleaned_rows[1]["Station"] == ""
+        del cleaned, original, source
     print("CORRECTION_CLICK_TEST_OK (Qt clicks in both editors, repeated clicks, writable recovered numbering)", flush=True)
+    from qgis.PyQt.QtCore import QCoreApplication, QEvent
+    from qgis.PyQt.QtWidgets import QApplication
+    for widget in QApplication.topLevelWidgets():
+        widget.close()
+        widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, getattr(QEvent, "Type", QEvent).DeferredDelete)
+    app.processEvents()
     app.exitQgis()
 
 

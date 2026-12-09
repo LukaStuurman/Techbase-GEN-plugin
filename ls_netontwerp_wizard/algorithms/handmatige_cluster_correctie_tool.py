@@ -55,6 +55,8 @@ class HandmatigeClusterCorrectieAlgorithm(QgsProcessingAlgorithm):
     ALLEEN_GESELECTEERDE_ROUTES = "ALLEEN_GESELECTEERDE_ROUTES"
     ROUTE_CLUSTERS = "ROUTE_CLUSTERS"
     ALLES_TOESTAAN = "ALLES_TOESTAAN"
+    SLEUVEN_AUTOMATISCH_AANPASSEN = "SLEUVEN_AUTOMATISCH_AANPASSEN"
+    REGELUITZONDERINGEN = "REGELUITZONDERINGEN"
     CONTROLE_MAX_ONTWERPSTROOM = "CONTROLE_MAX_ONTWERPSTROOM"
     CONTROLE_MAX_KABELLENGTE = "CONTROLE_MAX_KABELLENGTE"
     CONTROLE_ROUTES_ANDERE_CLUSTERS = "CONTROLE_ROUTES_ANDERE_CLUSTERS"
@@ -74,6 +76,11 @@ class HandmatigeClusterCorrectieAlgorithm(QgsProcessingAlgorithm):
     VERPLAATST_AANTAL = "VERPLAATST_AANTAL"
     DOELSTATION = "DOELSTATION"
     BIJGEWERKTE_LAGEN = "BIJGEWERKTE_LAGEN"
+    DIAGNOSTIEK_JSON = "DIAGNOSTIEK_JSON"
+    SAMENVATTING_JSON = "SAMENVATTING_JSON"
+    AANGEPASTE_ROUTES_AANTAL = "AANGEPASTE_ROUTES_AANTAL"
+    ROUTEPOGINGEN_AANTAL = "ROUTEPOGINGEN_AANTAL"
+    WAARSCHUWINGEN = "WAARSCHUWINGEN"
 
     def tr(self, text):
         return QCoreApplication.translate("HandmatigeClusterCorrectie", text)
@@ -117,8 +124,10 @@ Werkwijze:
 Met 'Hele broncluster samenvoegen en verwijderen' hoeft slechts één aansluiting
 uit de broncluster geselecteerd te zijn. Alle aansluitingen uit die cluster
 verhuizen dan naar het doelstation; het oude station, gebied en kabelrouterecord
-worden verwijderd. 'ALLES TOESTAAN' schakelt de vier veiligheidscontroles als
-één hoofdschakelaar uit.
+worden verwijderd. Sleuven en kabelroutes worden standaard automatisch
+opnieuw gezocht over het bestaande netwerk, met behoud van de gekozen
+toewijzingen. Bij een blokkade staan de regel, probleemlocatie, reden en
+mogelijke oplossing in de diagnostiek.
 
 De tool rekent de exclusieve kabelroutes en aaneengesloten clustergebieden
 opnieuw uit. Met een plangebied worden sleuven en nieuwe clustergrenzen daar
@@ -144,6 +153,10 @@ kunnen de controles op maximale ontwerpstroom, maximale kabellengte, routes
 door/over andere clusters en gedeelde kabelroutes/onvolledige vertakkingen
 onafhankelijk worden uitgezet. Technische basiscontroles op geldige lagen, CRS,
 bronvelden, geometrie en een bruikbaar kabelnet blijven altijd actief.
+Een bewuste regeluitzondering wordt in de samenvatting vastgelegd. De oude
+optie 'ALLES TOESTAAN' staat gelijk aan het toestaan van de vier benoemde
+regeluitzonderingen; een ontbrekende netwerkverbinding wordt nooit door een
+rechte, verzonnen route vervangen.
 
 De zes invoerlagen worden automatisch op hun vaste laagnaam ingevuld. Als
 dezelfde namen meerdere keren voorkomen, kiest de tool bij voorkeur de zes
@@ -194,10 +207,10 @@ dan op 0 meter.
             source_text = layer.source().split("|", 1)[0]
             source_path = Path(source_text)
             if source_path.suffix.casefold() == ".gpkg":
-                source_group = str(source_path.resolve()).casefold()
+                source_group = os.path.normcase(str(source_path.resolve()))
                 is_geopackage = True
             elif source_path.suffix:
-                source_group = str(source_path.resolve().parent).casefold()
+                source_group = os.path.normcase(str(source_path.resolve().parent))
                 is_geopackage = False
             else:
                 source_group = source_text.casefold()
@@ -363,8 +376,22 @@ dan op 0 meter.
         )
         self.addParameter(
             QgsProcessingParameterBoolean(
+                self.SLEUVEN_AUTOMATISCH_AANPASSEN,
+                self.tr("Sleuven en kabelroutes automatisch aanpassen"),
+                defaultValue=True,
+            )
+        )
+        self.addParameter(
+            QgsProcessingParameterString(
+                self.REGELUITZONDERINGEN,
+                self.tr("Bewust gekozen regeluitzonderingen (JSON-lijst uit diagnostiek)"),
+                defaultValue="[]", optional=True,
+            )
+        )
+        self.addParameter(
+            QgsProcessingParameterBoolean(
                 self.ALLES_TOESTAAN,
-                self.tr("ALLES TOESTAAN: alle vier veiligheidscontroles uitschakelen"),
+                self.tr("Alle vier benoemde regeluitzonderingen toestaan (oude optie)"),
                 defaultValue=False,
             )
         )
@@ -445,6 +472,11 @@ dan op 0 meter.
                 self.tr("Rechtstreeks bijgewerkte projectlagen"),
             )
         )
+        self.addOutput(QgsProcessingOutputString(self.DIAGNOSTIEK_JSON, self.tr("Diagnostiek en bewuste afwijkingen (JSON)")))
+        self.addOutput(QgsProcessingOutputFile(self.SAMENVATTING_JSON, self.tr("Opgeslagen samenvatting en bewuste afwijkingen")))
+        self.addOutput(QgsProcessingOutputNumber(self.AANGEPASTE_ROUTES_AANTAL, self.tr("Aantal opnieuw gevonden clusterroutes")))
+        self.addOutput(QgsProcessingOutputNumber(self.ROUTEPOGINGEN_AANTAL, self.tr("Aantal routepogingen")))
+        self.addOutput(QgsProcessingOutputString(self.WAARSCHUWINGEN, self.tr("Waarschuwingen na toepassen")))
 
     @staticmethod
     def _worker_paths():
@@ -870,12 +902,28 @@ dan op 0 meter.
                     f"Laag '{layer.name()}' staat nog in bewerkingsmodus. "
                     "Sla de bewerkingen eerst op."
                 )
+            if layer.subsetString():
+                raise QgsProcessingException(
+                    f"Verwijder eerst het laagfilter van '{layer.name()}'. De correctie moet het volledige ontwerp controleren."
+                )
+        result_sources = {os.path.normcase(str(Path(layer.source().split("|", 1)[0]).resolve()))
+                          for layer in (connections_layer, stations_layer, areas_layer, routes_layer)}
+        if len(result_sources) != 1 or not next(iter(result_sources)).casefold().endswith(".gpkg"):
+            raise QgsProcessingException(
+                "Gebruik de vier resultaatlagen uit hetzelfde clustering_ontwerp.gpkg; open het berekende clusteringproject opnieuw."
+            )
 
         max_route_m = self.parameterAsDouble(parameters, self.MAX_ROUTE_M, context)
         remove_source_clusters = self.parameterAsBool(
             parameters, self.HELE_BRONCLUSTER_VERWIJDEREN, context
         )
         allow_all = self.parameterAsBool(parameters, self.ALLES_TOESTAAN, context)
+        auto_reroute = self.parameterAsBool(parameters, self.SLEUVEN_AUTOMATISCH_AANPASSEN, context)
+        from .laagspanning_clustering_lib.handmatige_correctie_runner import checked_overrides
+        try:
+            override_checks = checked_overrides(self.parameterAsString(parameters, self.REGELUITZONDERINGEN, context))
+        except (ValueError, TypeError) as exc:
+            raise QgsProcessingException(str(exc)) from exc
         safety_checks = {
             "check_station_capacity": self.parameterAsBool(
                 parameters, self.CONTROLE_MAX_ONTWERPSTROOM, context
@@ -895,9 +943,14 @@ dan op 0 meter.
         if allow_all:
             safety_checks = {key: False for key in safety_checks}
             feedback.pushWarning(
-                "ALLES TOESTAAN is actief: capaciteit, maximale route, routes door "
-                "andere clusters en gedeelde routes/vertakkingen worden niet geblokkeerd."
+                "De vier regeluitzonderingen zijn bewust toegestaan. Werkelijke "
+                "afwijkingen worden vastgelegd; een ontbrekende netwerkverbinding blijft een blokkade."
             )
+        from ..cluster_management import fingerprint
+        mutation_layers = {"connections": connections_layer, "stations": stations_layer,
+                           "areas": areas_layer, "routes": routes_layer, "cables": cables_layer,
+                           "plan": plan_layer}
+        before = fingerprint(mutation_layers)
         node_tolerance_m = self.parameterAsDouble(
             parameters, self.KNOOP_TOLERANTIE_M, context
         )
@@ -908,6 +961,9 @@ dan op 0 meter.
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         backup_path = output_folder / f"cluster_backup_{timestamp}.gpkg"
         result_path = output_folder / f"cluster_correctie_{timestamp}.gpkg"
+        diagnostic_path = output_folder / f"cluster_diagnostiek_{timestamp}.json"
+        summary_file = output_folder / f"cluster_samenvatting_{timestamp}.json"
+        log_path = output_folder / f"cluster_{timestamp}.log"
 
         with tempfile.TemporaryDirectory(prefix="qgis_handmatige_clustercorrectie_") as temp:
             temp_dir = Path(temp)
@@ -948,13 +1004,17 @@ dan op 0 meter.
                             if refresh_selected_only
                             else []
                         ),
-                        "allow_all": allow_all,
+                        "auto_reroute": auto_reroute,
+                        "override_checks": sorted(override_checks),
                         "max_route_m": max_route_m,
+                        # The engine records legacy disabled checks as named
+                        # deviations too, without a direct-route fallback.
                         **safety_checks,
                         "node_tolerance_m": node_tolerance_m,
                         "backup_path": str(backup_path),
                         "result_path": str(result_path),
                         "summary_path": str(summary_path),
+                        "diagnostic_path": str(diagnostic_path),
                     },
                     ensure_ascii=False,
                     indent=2,
@@ -1028,6 +1088,7 @@ dan op 0 meter.
             stdout_thread.start()
             stderr_thread.start()
             stderr_lines = []
+            log_lines = []
             phase_progress = {
                 "Invoerlagen in de rekenomgeving lezen": 18,
                 "Kabelnet opnieuw knippen en noden": 30,
@@ -1046,9 +1107,11 @@ dan op 0 meter.
                         break
                     if not line:
                         continue
+                    log_lines.append(line)
                     if channel == "stderr":
                         stderr_lines.append(line)
-                        feedback.pushWarning(line)
+                        if not line.startswith("[CLUSTER_EDIT_DIAGNOSTICS]"):
+                            feedback.pushWarning(line)
                     else:
                         feedback.pushInfo(line)
                     for marker, percent in phase_progress.items():
@@ -1074,49 +1137,47 @@ dan op 0 meter.
             stdout_thread.join(timeout=2.0)
             stderr_thread.join(timeout=2.0)
             publish_available_output()
+            log_path.write_text("\n".join(log_lines) + "\n", encoding="utf-8")
             if process.returncode != 0 or not summary_path.exists():
-                detail = stderr_lines[-1] if stderr_lines else (
+                from ..cluster_editing_feedback import parse_diagnostics
+                diagnostics = {}
+                if diagnostic_path.exists():
+                    try:
+                        diagnostics = json.loads(diagnostic_path.read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        pass
+                if not diagnostics:
+                    diagnostics = parse_diagnostics("\n".join(stderr_lines))
+                details = [str(issue["message"]) for issue in diagnostics.get("issues", []) if issue.get("message")]
+                detail = "\n".join(dict.fromkeys(details)) or (stderr_lines[-1] if stderr_lines else (
                     f"rekenproces eindigde met code {process.returncode}"
-                )
-                raise QgsProcessingException(
-                    f"Handmatige clustercorrectie is niet mogelijk: {detail}"
-                )
+                ))
+                message = f"Handmatige clustercorrectie is niet mogelijk: {detail}"
+                if diagnostics:
+                    message += "\n[CLUSTER_EDIT_DIAGNOSTICS]" + json.dumps(diagnostics, ensure_ascii=False)
+                error = QgsProcessingException(message)
+                error.diagnostics = diagnostics
+                raise error
             summary = json.loads(summary_path.read_text(encoding="utf-8"))
+            summary_file.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
 
         # All calculations and both recovery files exist before source mutation.
         feedback.setProgress(88)
-        for numbered_layer in (stations_layer, areas_layer, routes_layer):
-            self._ensure_integer_field(numbered_layer, "Volgnummer")
-        self._apply_result_layer(
-            connections_layer, result_path, "aansluitingen_geclusterd"
-        )
-        self._apply_result_layer(
-            stations_layer,
-            result_path,
-            "stations_ontwerp",
-            delete_missing=remove_source_clusters,
-        )
-        self._apply_result_layer(
-            areas_layer,
-            result_path,
-            "clustergebieden",
-            change_geometry=True,
-            delete_missing=remove_source_clusters,
-        )
-        self._apply_result_layer(
-            routes_layer,
-            result_path,
-            "cluster_kabelroutes",
-            change_geometry=True,
-            delete_missing=remove_source_clusters,
-            preserve_empty_geometry=True,
-        )
-        self._refresh_project_layout_after_correction(
-            connections_layer,
-            stations_layer,
-            areas_layer,
-            routes_layer,
-        )
+        if feedback.isCanceled():
+            raise QgsProcessingException("Handmatige correctie geannuleerd; het ontwerp is niet gewijzigd.")
+        if fingerprint(mutation_layers) != before:
+            raise QgsProcessingException("Het ontwerp is tijdens de berekening aangepast. Het resultaat is niet toegepast.")
+        from ..batch_editing import apply_snapshot
+        apply_snapshot(mutation_layers, result_path, ensure_sequence_field=True)
+        post_commit_warnings = []
+        try:
+            self._refresh_project_layout_after_correction(
+                connections_layer, stations_layer, areas_layer, routes_layer,
+            )
+        except Exception as exc:
+            message = "De wijziging is toegepast; ververs de kaartopmaak en layout opnieuw. " + str(exc)
+            post_commit_warnings.append(message)
+            feedback.pushWarning(message)
         feedback.setProgress(100)
 
         if refresh_all_routes:
@@ -1155,10 +1216,10 @@ dan op 0 meter.
                 + ". De vorige route en Route_m zijn daarom behouden. "
                 "Controleer de sleufverbinding en ververs deze routes daarna opnieuw."
             )
-        if summary.get("used_forced_direct_routes", False):
+        if summary.get("applied_overrides"):
             feedback.pushWarning(
-                "ALLES TOESTAAN heeft één of meer directe correctieroutes gebruikt "
-                "omdat geen volledige kabelroute beschikbaar was."
+                "Toegepast met bewuste afwijkingen: " + ", ".join(summary["applied_overrides"])
+                + ". Bekijk de diagnostiek; deze regels zijn niet akkoord verklaard."
             )
         applied_checks = summary.get("safety_checks", safety_checks)
         feedback.pushInfo(
@@ -1175,6 +1236,16 @@ dan op 0 meter.
             )
         )
         return {
+            self.DIAGNOSTIEK_JSON: json.dumps({**summary.get("diagnostics", {}),
+                                              "applied_overrides": summary.get("applied_overrides", []),
+                                              "rerouted_clusters": summary.get("rerouted_clusters", []),
+                                              "auto_reroute": summary.get("auto_reroute", auto_reroute),
+                                              "routing_attempts": summary.get("routing_attempts", 0),
+                                              "post_commit_warnings": post_commit_warnings}, ensure_ascii=False),
+            self.WAARSCHUWINGEN: "\n".join(post_commit_warnings),
+            self.SAMENVATTING_JSON: str(summary_file),
+            self.AANGEPASTE_ROUTES_AANTAL: len(summary.get("rerouted_clusters", [])),
+            self.ROUTEPOGINGEN_AANTAL: int(summary.get("routing_attempts", 0)),
             self.BACKUP_GPKG: str(backup_path),
             self.RESULTAAT_GPKG: str(result_path),
             self.VERPLAATST_AANTAL: int(summary["moved_count"]),

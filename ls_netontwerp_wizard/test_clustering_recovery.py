@@ -101,7 +101,8 @@ def main():
         page.design_current.setValue(20)
         page.queue_current()
         page.execute(True)
-        assert 'akkoord' in page.status.text(), page.status.text()
+        assert page.status.text().startswith('Voorstel gecontroleerd:'), page.status.text()
+        assert 'het ontwerp is nog ongewijzigd' in page.status.text(), page.status.text()
         assert fingerprint(layers) == before
         page.execute(False)
         assert not page.queue.count(), page.status.text()
