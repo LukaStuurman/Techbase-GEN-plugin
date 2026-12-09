@@ -69,6 +69,7 @@ jobs:
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_input_integrity.py --native
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_station_presentation.py
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_clustering_options.py
+          timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_threads.py
           echo 'Native QGIS wizard page regression'
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_uniform_ui.py
           timeout --kill-after=10s 90s env QT_QPA_PLATFORM=offscreen /usr/bin/python3 -u ls_netontwerp_wizard/test_framework_rate_ui.py

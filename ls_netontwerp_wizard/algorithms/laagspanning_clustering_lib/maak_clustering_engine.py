@@ -38,10 +38,26 @@ from shapely.geometry import LineString, MultiPoint, Point, shape
 from shapely.ops import linemerge, nearest_points, substring, unary_union
 from shapely.strtree import STRtree
 
-try:
+if __package__:
     from .manual_rerouting import ClusterEditError, OVERRIDE_CHECKS, edit_issue, reroute_fixed_assignments, route_overlaps
-except ImportError:
-    from manual_rerouting import ClusterEditError, OVERRIDE_CHECKS, edit_issue, reroute_fixed_assignments, route_overlaps
+else:
+    # Processing and test_threads load this file through an unqualified spec;
+    # workers also import it directly. Resolve the sibling from this engine's
+    # location, without changing sys.path or reusing another plugin copy's cache.
+    import importlib.util
+
+    _rerouting_spec = importlib.util.spec_from_file_location(
+        "_techbase_manual_rerouting", Path(__file__).with_name("manual_rerouting.py")
+    )
+    if _rerouting_spec is None or _rerouting_spec.loader is None:
+        raise ImportError("De helper voor handmatige kabelroutes kan niet worden geladen.")
+    _rerouting_module = importlib.util.module_from_spec(_rerouting_spec)
+    _rerouting_spec.loader.exec_module(_rerouting_module)
+    ClusterEditError = _rerouting_module.ClusterEditError
+    OVERRIDE_CHECKS = _rerouting_module.OVERRIDE_CHECKS
+    edit_issue = _rerouting_module.edit_issue
+    reroute_fixed_assignments = _rerouting_module.reroute_fixed_assignments
+    route_overlaps = _rerouting_module.route_overlaps
 
 
 warnings.filterwarnings(

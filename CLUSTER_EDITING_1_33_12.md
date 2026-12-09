@@ -115,6 +115,14 @@ uitzondering naar tekst omzetten; een expliciete JSON-envelope en een afzonderli
 diagnostiekbestand houden de regel, objectnummers en geometrie beschikbaar. De
 ruwe JSON wordt niet als voortgangstekst aan de gebruiker getoond.
 
+De volledige GitHub-controle vond daarnaast dat de bestaande dynamische
+laadroute voor een nieuwe clustering geen packagecontext meegaf aan de rekenkern.
+De nieuwe herrouteringsmodule moet daarom ook rechtstreeks naast de rekenkern
+geladen kunnen worden. Dit pad wordt bewaakt door de bestaande
+`test_clustering_options.py` via de echte workflow en door `test_threads.py`
+via een losse bestandsimport. Package-imports en afzonderlijke workers blijven
+met dezelfde module werken.
+
 ## Validatie
 
 Datum: **9 december 2026**. Native omgeving: **QGIS 3.40.6-Bratislava**,
