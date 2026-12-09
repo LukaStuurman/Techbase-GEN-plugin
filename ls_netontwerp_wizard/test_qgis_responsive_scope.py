@@ -40,6 +40,14 @@ def make_layer(title, fields):
 def test_form():
     source = make_layer("Aansluitingen met een lange bronbeschrijving", [QgsField("Hoogste Trafo", QVariant.Double)])
     clustering_options.points_layer = lambda state: source
+    project = QgsProject.instance()
+    plan = QgsVectorLayer("Polygon?crs=EPSG:28992", "Testplangebied", "memory")
+    assert plan.isValid()
+    feature = QgsFeature(plan.fields())
+    feature.setGeometry(QgsGeometry.fromWkt("POLYGON((0 0,10 0,10 10,0 10,0 0))"))
+    assert plan.dataProvider().addFeatures([feature])[0]
+    plan.updateExtents()
+    project.addMapLayer(plan)
 
     class Host(QWidget):
         pass
@@ -87,9 +95,28 @@ def test_form():
     text.show()
     settle()
     left = Qt.MouseButton.LeftButton if hasattr(Qt, "MouseButton") else Qt.LeftButton
+    assert dialog.plan_combo.currentData() is None
+    assert not check.isEnabled() and not text.isEnabled()
+    QTest.mouseClick(text, left)
+    assert check.isChecked() == before, "a disabled label without a plan must not toggle the option"
+
+    plan_index = dialog.plan_combo.findData(plan.id())
+    assert plan_index >= 0
+    dialog.plan_combo.setCurrentIndex(plan_index)
+    settle()
+    assert check.isEnabled() and text.isEnabled()
     QTest.mouseClick(text, left)
     assert check.isChecked() != before, "clicking the wrapping checkbox label must toggle the option"
+
+    dialog.plan_combo.setCurrentIndex(0)
+    settle()
+    assert dialog.plan_combo.currentData() is None
+    assert not check.isEnabled() and not text.isEnabled()
+    before = check.isChecked()
+    QTest.mouseClick(text, left)
+    assert check.isChecked() == before, "removing the plan must disable the wrapping label again"
     dialog.close()
+    project.removeMapLayer(plan.id())
 
 
 def test_scope():
