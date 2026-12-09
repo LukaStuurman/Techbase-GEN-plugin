@@ -158,21 +158,21 @@ class LSNetontwerpDashboardDialog(_ThemedDashboardDialog):
         except (TimeoutError, OSError) as exc:
             return False, str(exc)
 
-    def run_preparation(self):
+    def _run_preparation(self):
         """Start stap 1 met een expliciete 3DBAG-offlinekeuze."""
         try:
             values = self.values()
         except Exception:
             # Laat de bestaande validatie/foutafhandeling verantwoordelijk zijn
             # als het uitlezen van de invoer zelf al mislukt.
-            return super().run_preparation()
+            return super()._run_preparation()
 
         if not bool(values.get("use_3dbag", False)):
-            return super().run_preparation()
+            return super()._run_preparation()
 
         reachable, reason = self._three_d_bag_server_status()
         if reachable:
-            return super().run_preparation()
+            return super()._run_preparation()
 
         message = (
             "3DBAG LoD 2.2 is aangevinkt, maar de 3DBAG-server kan momenteel "
@@ -204,7 +204,7 @@ class LSNetontwerpDashboardDialog(_ThemedDashboardDialog):
             "3DBAG LoD 2.2 was niet bereikbaar en is voor deze uitvoering uitgezet."
         )
         QApplication.processEvents()
-        return super().run_preparation()
+        return super()._run_preparation()
 
     def _rename_manual_clustering_route(self):
         """Maak in het dashboard duidelijk dat 3b zelf de clustering afrondt."""
@@ -221,6 +221,8 @@ class LSNetontwerpDashboardDialog(_ThemedDashboardDialog):
                 break
 
     def _open_visual_cluster_editor(self, requested_mode, action=None):
+        if self._operation_in_progress():
+            return
         super()._open_visual_cluster_editor(requested_mode, action)
         editor = self._dashboard_visual_cluster_dialog
         if editor is None or requested_mode != "prepare":
@@ -277,6 +279,15 @@ class LSNetontwerpDashboardDialog(_ThemedDashboardDialog):
         self.setWindowTitle("LS Netontwerp Wizard – handmatige clustering")
 
     def _run_manual_clustering_from_editor(self):
+        result = self._run_workflow_operation(self._run_manual_clustering)
+        editor = self._dashboard_visual_cluster_dialog
+        if editor is not None and not self._operation_in_progress():
+            # The workflow may have switched from preparation to result layers.
+            # Recompute selection actions after restoring the general UI flags.
+            editor.guide.refresh_preview()
+        return result
+
+    def _run_manual_clustering(self):
         """Rond 3b af zonder dat de gebruiker daarna nog 3a hoeft te starten."""
         editor = self._dashboard_visual_cluster_dialog
         if editor is None:
@@ -324,12 +335,6 @@ class LSNetontwerpDashboardDialog(_ThemedDashboardDialog):
         self.page_stack.setCurrentWidget(self.main_page)
         self.setWindowTitle("LS Netontwerp Wizard – handmatige clustering uitvoeren")
         update = self._make_progress("Handmatige clustering opbouwen…")
-        self.run_button.setEnabled(False)
-        self.edit_values_button.setEnabled(False)
-        self.edit_housing_button.setEnabled(False)
-        self.edit_stations_button.setEnabled(False)
-        self.cluster_button.setEnabled(False)
-        editor.dashboard_manual_cluster_button.setEnabled(False)
         QApplication.processEvents()
 
         try:
@@ -341,19 +346,10 @@ class LSNetontwerpDashboardDialog(_ThemedDashboardDialog):
                 values[key] = value
             self._finish_progress()
             QMessageBox.critical(self, "Handmatige clustering mislukt", str(exc))
-            self.run_button.setEnabled(True)
-            self.edit_values_button.setEnabled(True)
-            self.edit_housing_button.setEnabled(True)
-            self.edit_stations_button.setEnabled(True)
-            self.cluster_button.setEnabled(True)
-            editor.dashboard_manual_cluster_button.setEnabled(True)
             self._show_manual_editor_again()
             return
 
         self._finish_progress(100)
-        for button in (self.run_button, self.edit_values_button, self.edit_housing_button,
-            self.edit_stations_button, self.cluster_button):
-            button.setEnabled(True)
         # Keep the completed workflow available for later plan/settings edits.
 
         # Het resultaatproject is hierboven bewust geopend, zodat de visuele
@@ -380,13 +376,11 @@ class LSNetontwerpDashboardDialog(_ThemedDashboardDialog):
             QMessageBox.warning(self, "Handmatige indeling niet voltooid",
                 "De clustering is berekend, maar de handmatige indeling is niet volledig toegepast.\n\n"
                 + editor.status_label.text())
-            self.run_button.setEnabled(True)
-            self.cluster_button.setEnabled(True)
             return
         editor.refresh_layers()
         self.page_stack.setCurrentWidget(editor)
         self.setWindowTitle("LS Netontwerp Wizard – handmatige clustering gereed")
-        editor.dashboard_manual_cluster_button.setEnabled(False)
+        self._set_workflow_enabled(editor.dashboard_manual_cluster_button, False)
         QMessageBox.information(
             self,
             "Handmatige clustering gereed",

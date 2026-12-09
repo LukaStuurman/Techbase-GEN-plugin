@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 import warnings
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from contextlib import contextmanager
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -4341,6 +4341,29 @@ def write_layers(
     return gpkg
 
 
+def _decode_osm_tile(data):
+    """Validate complete tile pixels before trusting downloaded or cached data."""
+    from PIL import Image
+
+    with Image.open(io.BytesIO(data)) as tile:
+        if tile.size != (256, 256):
+            raise ValueError("Ongeldige afmetingen van OpenStreetMap-tegel.")
+        tile.load()
+        return tile.convert("RGB")
+
+
+def _write_osm_tile_cache(path, data):
+    """Readers must see a complete old or new tile, never a partial download."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, pending = tempfile.mkstemp(prefix=".tile_", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(data)
+        os.replace(pending, path)
+    finally:
+        Path(pending).unlink(missing_ok=True)
+
+
 def osm_tile_background(
     bounds_3857: tuple[float, float, float, float],
     maximum_tiles: int = OSM_MAXIMUM_TILES,
@@ -4384,43 +4407,55 @@ def osm_tile_background(
         def load_tile(spec):
             tile_x, tile_y = spec
             tile_path = cache / str(zoom) / str(tile_x) / f"{tile_y}.png"
+            # A corrupt cached response must not leave the map incomplete on
+            # every subsequent run. Retry it through the normal download path.
             try:
-                if tile_path.exists():
-                    data = tile_path.read_bytes()
-                else:
-                    url = (
-                        f"https://tile.openstreetmap.org/{zoom}/"
-                        f"{tile_x}/{tile_y}.png"
-                    )
-                    request = Request(
-                        url,
-                        headers={"User-Agent": "LaagspanningClustering-QGIS/1.0"},
-                    )
-                    with urlopen(request, timeout=8) as response:
-                        data = response.read()
-                    tile_path.parent.mkdir(parents=True, exist_ok=True)
-                    tile_path.write_bytes(data)
-                return tile_x, tile_y, data
+                return tile_x, tile_y, _decode_osm_tile(tile_path.read_bytes())
+            except Exception:
+                pass
+            try:
+                url = (
+                    f"https://tile.openstreetmap.org/{zoom}/"
+                    f"{tile_x}/{tile_y}.png"
+                )
+                request = Request(
+                    url,
+                    headers={"User-Agent": "LaagspanningClustering-QGIS/1.0"},
+                )
+                with urlopen(request, timeout=8) as response:
+                    data = response.read()
+                tile = _decode_osm_tile(data)
+                try:
+                    _write_osm_tile_cache(tile_path, data)
+                except OSError:
+                    # A read-only/full cache does not invalidate good pixels.
+                    pass
+                return tile_x, tile_y, tile
             except Exception:
                 return tile_x, tile_y, None
 
-        # Tile decoding/pasting remains deterministic and single-threaded;
-        # independent cached reads/downloads may use a small worker pool.
+        # Bound decoded images even when one request is slow. Each tile has a
+        # disjoint mosaic slot, so completion order cannot change the pixels.
         tile_workers = min(max(1, CPU_THREADS), len(tile_specs), 8)
         with ThreadPoolExecutor(max_workers=tile_workers) as executor:
-            loaded_tiles = list(executor.map(load_tile, tile_specs))
-        for tile_x, tile_y, data in loaded_tiles:
-            if data is None:
-                missing += 1
-                continue
-            try:
-                with Image.open(io.BytesIO(data)) as tile:
-                    mosaic.paste(
-                        tile.convert("RGB"),
-                        ((tile_x - x0) * 256, (tile_y - y0) * 256),
-                    )
-            except Exception:
-                missing += 1
+            remaining = iter(tile_specs)
+            pending = {executor.submit(load_tile, next(remaining))
+                       for _ in range(min(len(tile_specs), 2 * tile_workers))}
+            while pending:
+                completed, pending = wait(pending, return_when=FIRST_COMPLETED)
+                for future in completed:
+                    tile_x, tile_y, tile = future.result()
+                    if tile is None:
+                        missing += 1
+                        continue
+                    try:
+                        mosaic.paste(tile, ((tile_x - x0) * 256, (tile_y - y0) * 256))
+                    finally:
+                        tile.close()
+                for _ in completed:
+                    spec = next(remaining, None)
+                    if spec is not None:
+                        pending.add(executor.submit(load_tile, spec))
 
         if missing == (x1 - x0 + 1) * (y1 - y0 + 1):
             log("Waarschuwing: geen OpenStreetMap-tegels konden worden geladen.")

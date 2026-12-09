@@ -1419,6 +1419,11 @@ class VisueleClusterEditorDialog(QDialog):
             self.iface.mapCanvas().refresh()
 
     def _refresh_pre_cluster_choices(self):
+        # Result editing does not display preparation choices. A selected
+        # connection or target station must not reread the entire source layer
+        # just because that older preparation layer is still in the project.
+        if self.mode != "prepare":
+            return
         if self.source_connections is None:
             self.pre_cluster_combo.clear()
             self._refresh_pre_coverage()
@@ -1439,6 +1444,8 @@ class VisueleClusterEditorDialog(QDialog):
         self._refresh_pre_coverage()
 
     def _refresh_pre_coverage(self):
+        if self.mode != "prepare":
+            return
         layer = self.source_connections
         if layer is None or layer.fields().lookupField("GebiedLabel") < 0:
             self.pre_coverage_label.setText("Nog geen handmatige clusters vastgelegd.")
@@ -1800,7 +1807,31 @@ class VisueleClusterEditorDialog(QDialog):
             return
         QMessageBox.warning(self, "Visuele handmatige clustereditor", message)
 
+    def _keep_open_while_busy(self):
+        guide = getattr(self, "guide", None)
+        if guide is None or not guide.busy:
+            return False
+        feedback = getattr(guide, "feedback", None)
+        if feedback is not None and feedback.isCanceled():
+            message = "De annulering wordt verwerkt. Wacht tot de berekening is gestopt voordat je dit venster sluit."
+        elif guide.cancel.isEnabled():
+            message = "De berekening loopt nog. Gebruik Berekening annuleren om te stoppen; sluit daarna dit venster."
+        else:
+            message = "De wijziging wordt opgeslagen. Wacht tot het opslaan is afgerond voordat je dit venster sluit."
+        guide.progress_label.setText(message)
+        guide.progress_label.show()
+        return True
+
+    def reject(self):
+        # Escape calls QDialog.reject directly, without a closeEvent. Keep the
+        # same protection as the window close button while a worker is active.
+        if not self._keep_open_while_busy():
+            super().reject()
+
     def closeEvent(self, event):
+        if self._keep_open_while_busy():
+            event.ignore()
+            return
         self._disconnect_signals()
         self._clear_station_draw_layer()
         super().closeEvent(event)

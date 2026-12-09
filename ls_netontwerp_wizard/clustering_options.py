@@ -1,5 +1,7 @@
 """Review-time clustering settings and persistent late plan-area snapshots."""
 import copy
+import hashlib
+import json
 import math
 from pathlib import Path
 import uuid
@@ -7,14 +9,14 @@ import uuid
 from qgis.PyQt.QtCore import QEvent, QTimer, Qt
 from qgis.PyQt.QtWidgets import (QBoxLayout, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog,
     QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
-from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProject,
-    QgsVectorFileWriter, QgsVectorLayer, QgsWkbTypes)
+from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsFeatureRequest, QgsProject,
+    QgsVariantUtils, QgsVectorFileWriter, QgsVectorLayer, QgsWkbTypes)
 from .workflow import WorkflowRunner
 from .ui_theme import apply_theme, branded_header, role
 
 CLUSTER_KEYS = ("field_design_current", "max_route", "new_station_kva", "target_utilization",
     "node_tolerance", "automatic_stations", "preserve_existing_directions", "manual_station_count", "node_trenches", "only_plan",
-    "write_shapefiles", "field_multistory", "field_flat_id", "allow_external_routes")
+    "write_shapefiles", "field_multistory", "field_flat_id", "allow_external_routes", "use_flat_cabinets")
 
 
 def points_layer(state):
@@ -25,11 +27,76 @@ def points_layer(state):
     return layer
 
 
-def save_options(state, values, plan=None, selected_only=False):
-    """Validate first, copy a chosen polygon layer, then persist the configuration."""
-    source = points_layer(state)
-    if source.fields().lookupField(values["field_design_current"]) < 0:
+def _plan_fingerprint(layer, features):
+    """Identify the actual chosen content, including edits and selected features."""
+    def attribute(value):
+        # A QGIS NULL and the literal text "NULL" must never share a digest.
+        if QgsVariantUtils.isNull(value):
+            return ["null"]
+        return [type(value).__name__, value]
+
+    content = {
+        "crs": layer.crs().toWkt(),
+        "fields": [(field.name(), int(field.type()), field.length(), field.precision())
+                   for field in layer.fields()],
+        "features": [(feature.id(), [attribute(value) for value in feature.attributes()],
+                      bytes(feature.geometry().asWkb()).hex())
+                     for feature in sorted(features, key=lambda feature: feature.id())],
+    }
+    return hashlib.sha256(json.dumps(content, ensure_ascii=False, sort_keys=True,
+                                    separators=(",", ":"), default=str).encode("utf-8")).hexdigest()
+
+
+def _reusable_plan(state, source_digest):
+    """Reuse a saved snapshot only while both its source and disk content match."""
+    snapshot = state.get("plan_snapshot", {})
+    path = state.get("plan_gpkg", "")
+    if not path or snapshot.get("path") != path or source_digest not in (
+            snapshot.get("source_digest"), snapshot.get("saved_digest")):
+        return None
+    uri = WorkflowRunner._layer(path, "plangebied")
+    existing = WorkflowRunner._project_layer_by_source(uri)
+    if existing is not None and existing.isEditable():
+        raise ValueError("Sla de bewerkingen van het opgeslagen plangebied eerst op.")
+    saved = QgsVectorLayer(uri, "Plangebied", "ogr")
+    if (not saved.isValid() or not saved.featureCount() or
+            _plan_fingerprint(saved, list(saved.getFeatures())) != snapshot.get("saved_digest")):
+        return None
+    return existing or saved
+
+
+def _current_summary(source, field_name):
+    """Use the algorithm's number parser, including Dutch numeric text fields."""
+    from .algorithms.laagspanning_clustering_tool import _parse_localized_number
+
+    index = source.fields().lookupField(field_name)
+    if index < 0:
         raise ValueError("Kies een bestaande ontwerpstroomkolom.")
+    request = QgsFeatureRequest().setFlags(QgsFeatureRequest.NoGeometry).setSubsetOfAttributes([index])
+    count = valid = nonfinite = 0
+    for feature in source.getFeatures(request):
+        count += 1
+        try:
+            number = _parse_localized_number(feature[index])
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(number):
+            valid += 1
+        else:
+            nonfinite += 1
+    if nonfinite:
+        raise ValueError(f"Kolom '{field_name}' bevat {nonfinite} niet-eindige stroomwaarden. "
+                         "Herstel deze waarden in de ontwerpstroomlaag voordat je clustert.")
+    if not valid:
+        raise ValueError(f"Kolom '{field_name}' bevat geen bruikbare stroomwaarden. "
+                         "Kies de berekende ontwerpstroomkolom of bereken eerst de ontwerpstroom.")
+    return count, valid
+
+
+def save_options(state, values, plan=None, selected_only=False):
+    """Validate input and persist settings without duplicating an unchanged plan."""
+    source = points_layer(state)
+    _current_summary(source, values["field_design_current"])
     for key in ("max_route", "new_station_kva", "target_utilization", "node_tolerance"):
         number = float(values[key])
         if not math.isfinite(number) or number < 0 or (key != "node_tolerance" and number <= 0):
@@ -42,6 +109,7 @@ def save_options(state, values, plan=None, selected_only=False):
     data["values"].update(values)
     if plan is None:
         data["plan_gpkg"] = ""
+        data.pop("plan_snapshot", None)
         data["values"].update(plan="", only_plan=False)
         for layer in QgsProject.instance().mapLayers().values():
             if layer.customProperty("LSNetontwerp/plan_layer", False):
@@ -55,27 +123,41 @@ def save_options(state, values, plan=None, selected_only=False):
             raise ValueError("Stel eerst het juiste CRS voor het plangebied in QGIS in.")
         features = list(plan.selectedFeatures()) if selected_only else list(plan.getFeatures())
         if not features or any(not f.hasGeometry() or f.geometry().isEmpty() or not f.geometry().isGeosValid() for f in features):
-            raise ValueError("Het gekozen plangebied of de selectie is leeg of bevat ongeldige geometrie.")
+            if selected_only and not features:
+                raise ValueError("Er zijn geen vlakken geselecteerd. Selecteer de gewenste vlakken in QGIS "
+                                 "of zet 'Alleen geselecteerde vlakken' uit.")
+            raise ValueError("Het gekozen plangebied is leeg of bevat ongeldige geometrie. "
+                             "Controleer en herstel de vlakken in QGIS.")
         project = QgsProject.instance()
-        path = Path(state["result_dir"]) / f"02_plangebied_{uuid.uuid4().hex[:8]}.gpkg"
-        options = QgsVectorFileWriter.SaveVectorOptions()
-        options.driverName, options.layerName = "GPKG", "plangebied"
-        options.onlySelectedFeatures = selected_only
-        options.ct = QgsCoordinateTransform(plan.crs(), QgsCoordinateReferenceSystem("EPSG:28992"), project)
-        result = QgsVectorFileWriter.writeAsVectorFormatV3(plan, str(path), project.transformContext(), options)
-        if result[0] != QgsVectorFileWriter.NoError:
-            raise ValueError(f"Het plangebied kon niet worden opgeslagen: {result[1]}")
-        uri = WorkflowRunner._layer(path, "plangebied")
-        saved = QgsVectorLayer(uri, "Plangebied", "ogr")
-        if not saved.isValid() or not saved.featureCount():
-            raise ValueError("Het opgeslagen plangebied is leeg of onleesbaar.")
+        digest = _plan_fingerprint(plan, features)
+        saved = _reusable_plan(state, digest)
+        if saved is None:
+            path = Path(state["result_dir"]) / f"02_plangebied_{uuid.uuid4().hex[:8]}.gpkg"
+            options = QgsVectorFileWriter.SaveVectorOptions()
+            options.driverName, options.layerName = "GPKG", "plangebied"
+            options.onlySelectedFeatures = selected_only
+            options.ct = QgsCoordinateTransform(plan.crs(), QgsCoordinateReferenceSystem("EPSG:28992"), project)
+            result = QgsVectorFileWriter.writeAsVectorFormatV3(plan, str(path), project.transformContext(), options)
+            if result[0] != QgsVectorFileWriter.NoError:
+                raise ValueError(f"Het plangebied kon niet worden opgeslagen: {result[1]}")
+            uri = WorkflowRunner._layer(path, "plangebied")
+            saved = QgsVectorLayer(uri, "Plangebied", "ogr")
+            if not saved.isValid() or not saved.featureCount():
+                raise ValueError("Het opgeslagen plangebied is leeg of onleesbaar.")
+            data["plan_snapshot"] = {
+                "path": str(path), "source_digest": digest,
+                "saved_digest": _plan_fingerprint(saved, list(saved.getFeatures())),
+            }
+        else:
+            path = Path(state["plan_gpkg"])
         for layer in project.mapLayers().values():
             if layer.customProperty("LSNetontwerp/plan_layer", False):
                 layer.setCustomProperty("LSNetontwerp/plan_layer", False)
         saved.setCustomProperty("LSNetontwerp/plan_layer", True)
         saved.setCustomProperty("LSNetontwerp/workflow_layer", True)
-        WorkflowRunner._style_plan_area(saved)
-        project.addMapLayer(saved)
+        if project.mapLayer(saved.id()) is None:
+            WorkflowRunner._style_plan_area(saved)
+            project.addMapLayer(saved)
         data["plan_gpkg"] = str(path)
         data["values"]["plan"] = str(path)
     data["status"] = "ontwerpstroom_controleren"
@@ -200,6 +282,7 @@ class ClusteringOptionsDialog(QDialog):
         super().__init__(host)
         self.host = host
         self.start_requested = False
+        self._recovering = False
         self.setWindowTitle("Automatische clustering - instellingen")
         self.resize(980, 800)
         outer = QVBoxLayout(self)
@@ -252,6 +335,9 @@ class ClusteringOptionsDialog(QDialog):
         load.clicked.connect(self.load_plan)
         form.addRow("Plangebied", _ResponsivePlanRow(self.plan_combo, load))
         self.selected_only = QCheckBox("Alleen geselecteerde vlakken van het plangebied gebruiken")
+        self.selected_only.setEnabled(self.plan_combo.currentData() is not None)
+        self.plan_combo.currentIndexChanged.connect(
+            lambda: self.selected_only.setEnabled(self.plan_combo.currentData() is not None))
         self.only_plan = QCheckBox("Alleen aansluitingen en stations binnen het plangebied clusteren")
         self.only_plan.setChecked(bool(self.values.get("only_plan")))
         self.plan_combo.currentIndexChanged.connect(lambda: self.only_plan.setChecked(self.plan_combo.currentData() is not None))
@@ -263,7 +349,7 @@ class ClusteringOptionsDialog(QDialog):
         self.plan_combo.currentIndexChanged.connect(lambda: self.allow_external_routes.setEnabled(self.plan_combo.currentData() is not None))
         self.allow_external_routes.setToolTip("De volledige kabelroute telt mee voor de maximale routelengte. Clustergebieden en nieuwe stations blijven binnen het plangebied.")
         _wrapped_checkbox(form, self.allow_external_routes)
-        form.addRow(_note("Een gekozen plangebied wordt bij opslaan in het werkproject vastgelegd. Je kunt een eerder zonder plangebied gemaakte invoer daarmee alsnog begrenzen."))
+        form.addRow(_note("Het werkproject bewaart een kopie van het gekozen plangebied. Ongewijzigde vlakken worden bij opnieuw opslaan hergebruikt; gewijzigde vlakken krijgen een nieuwe kopie. Je bronlaag blijft behouden."))
         root.addWidget(group)
         group = QGroupBox("Capaciteiten en grenzen")
         form = QFormLayout(group)
@@ -418,7 +504,8 @@ class ClusteringOptionsDialog(QDialog):
                     widget.setText(str(values[key]))
             self.host.no_plan.setChecked(plan is None)
             self.host.plan_edit.setText(self.host.prepared_state["values"].get("plan", ""))
-            self.status.setText("Clusteringinstellingen en plangebied opgeslagen in het werkproject.")
+            self.values = copy.deepcopy(self.host.prepared_state["values"])
+            self.status.setText("Clusteringinstellingen en plangebied opgeslagen. Je kunt de clustering nu starten.")
             return True
         except Exception as exc:
             self.status.setText(str(exc))
@@ -430,6 +517,10 @@ class ClusteringOptionsDialog(QDialog):
             self.accept()
 
     def recover(self):
+        return self.host._run_workflow_operation(self._recover)
+
+    def _recover(self):
+        self._recovering = True
         try:
             update = self.host._make_progress("Berekend project herstellen...")
             path = WorkflowRunner(self.host.prepared_state["values"], update).recover_project(self.host.prepared_state)
@@ -438,4 +529,20 @@ class ClusteringOptionsDialog(QDialog):
         except Exception as exc:
             self.status.setText(str(exc))
         finally:
-            self.host._finish_progress()
+            try:
+                self.host._finish_progress()
+            finally:
+                self._recovering = False
+
+    def reject(self):
+        if self._recovering:
+            self.status.setText("Het project wordt hersteld. Wacht tot deze bewerking is afgerond voordat je dit venster sluit.")
+            return
+        super().reject()
+
+    def closeEvent(self, event):
+        if self._recovering:
+            self.reject()
+            event.ignore()
+            return
+        super().closeEvent(event)

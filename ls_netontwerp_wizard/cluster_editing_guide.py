@@ -416,12 +416,22 @@ class ClusterEditingGuide:
                 current = self.number(target[0], stations, "Belast_A", "Clust_A")
                 capacity = self.number(target[0], stations, "Max_A")
                 enabled = enabled and bool(moving)
-                lines = [f"<b>{len(moving)} aansluitingen naar {escape(destination)}</b>",
-                    "Van: " + escape(", ".join(sorted(source_clusters))), f"Toegevoegde ontwerpstroom: {load:.1f} A"]
-                if self.action == "merge":
-                    lines.append(f"De {len(source_clusters)} broncluster(s) en hun stations worden samengevoegd en verwijderd.")
-                if current is not None and capacity is not None:
-                    enabled = self.show_capacity(current + load, capacity, lines, enabled)
+                already_there = sum(self.value(f["Cluster"]) == destination for f in selected)
+                if moving:
+                    lines = [f"<b>{len(moving)} aansluitingen naar {escape(destination)}</b>",
+                        "Van: " + escape(", ".join(sorted(source_clusters))), f"Toegevoegde ontwerpstroom: {load:.1f} A"]
+                    if already_there:
+                        lines.append(f"{already_there} geselecteerde aansluiting(en) horen al bij {escape(destination)} en blijven daar.")
+                    if self.action == "merge":
+                        lines.append(f"De {len(source_clusters)} broncluster(s) en hun stations worden samengevoegd en verwijderd.")
+                    if current is not None and capacity is not None:
+                        enabled = self.show_capacity(current + load, capacity, lines, enabled)
+                elif selected:
+                    lines = ["<b>Geen verplaatsing nodig</b>",
+                        f"Alle {len(selected)} geselecteerde aansluiting(en) horen al bij {escape(destination)}.",
+                        "Kies een ander doelstation of selecteer aansluitingen uit een ander cluster."]
+                else:
+                    lines = ["Selecteer eerst één of meer aansluitingen op de kaart of kies een heel broncluster."]
             else:
                 lines = ["Selecteer aansluitingen en kies een doelstation uit de zoekresultaten of op de kaart."]
             self.commit.setText("Clusters samenvoegen" if self.action == "merge" else "Aansluitingen verplaatsen")

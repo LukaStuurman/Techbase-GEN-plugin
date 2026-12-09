@@ -532,6 +532,8 @@ class LSNetontwerpDashboardDialog(_DashboardDialog):
 
     def _open_visual_cluster_editor(self, requested_mode, action=None):
         """Heropen 3b/4b altijd als schone zichtbare stacked-widgetpagina."""
+        if self._operation_in_progress():
+            return
         result = super()._open_visual_cluster_editor(requested_mode, action)
         editor = self._dashboard_visual_cluster_dialog
         if editor is not None:
@@ -564,6 +566,8 @@ class LSNetontwerpDashboardDialog(_DashboardDialog):
 
     def show_home_page(self):
         """Wis de vorige subpagina echt uit de backing store vóór Home verschijnt."""
+        if self._keep_open_while_busy():
+            return
         self._disconnect_submenu_selection()
         current = self.page_stack.currentWidget()
         editor = getattr(self, "_dashboard_visual_cluster_dialog", None)
@@ -750,9 +754,9 @@ class LSNetontwerpDashboardDialog(_DashboardDialog):
 
     def _run_base_preparation(self):
         """Start de oorspronkelijke stap 1 zonder de oudere 3DBAG-precheck opnieuw te doen."""
-        return super(_DashboardDialog, self).run_preparation()
+        return super(_DashboardDialog, self)._run_preparation()
 
-    def run_preparation(self):
+    def _run_preparation(self):
         """Start stap 1 en bied bij een onbruikbare 3DBAG WFS direct een BAG-fallback."""
         try:
             values = self.values()
