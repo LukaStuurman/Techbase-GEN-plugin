@@ -54,6 +54,20 @@ jobs:
             -o Acquire::Retries=2 -o Acquire::http::Timeout=30 \
             -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=60 \
             install -y --no-install-recommends python3-qgis python3-pyqt5 python3-geopandas python3-networkx python3-scipy
+      - name: Snelle berekeningen en complete voorbereiding
+        timeout-minutes: 4
+        env:
+          QT_QPA_PLATFORM: offscreen
+          MPLBACKEND: Agg
+          PROJ_DATA: /usr/share/proj
+          LS_NETONTWERP_THREADS: "2"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_network_distance_cache.py
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_current_spatial_lookup.py
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_preparation_feedback.py
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_bag_usage_currents.py
+          timeout --kill-after=10s 90s /usr/bin/python3 -u ls_netontwerp_wizard/test_map_render_efficiency.py
       - name: Native QGIS-venster- en Scope-test
         timeout-minutes: 8
         run: |

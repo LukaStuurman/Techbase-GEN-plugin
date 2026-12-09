@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections import OrderedDict
 from threading import Lock
 
 import numpy as np
@@ -110,75 +111,161 @@ def install_workflow_optimizations(workflow_runner_class) -> None:
     workflow_runner_class._ls_auto_cluster_optimizations_installed = True
 
 
+# Cache payloads are bounded independently of the size of the candidate search.
+# Full rows allow a different target set to reuse the same Dijkstra calculation.
+# Compact rows retain the old benefit when a graph is too large for full rows.
+_DISTANCE_FULL_CACHE_BYTES = 128 * 1024 * 1024
+_DISTANCE_COMPACT_CACHE_BYTES = 64 * 1024 * 1024
+_DISTANCE_WORK_BYTES = 64 * 1024 * 1024
+
+
 def _install_distance_cache(engine) -> None:
-    """Cache compact source-to-demand distances for repeated automatic trials."""
+    """Reuse exact source distances across changing candidate/target subsets."""
     if getattr(engine.network_distance_matrix, "_ls_compact_cache", False):
         return
 
-    cache: dict[tuple[object, bytes, int], np.ndarray] = {}
+    full_rows = OrderedDict()
+    compact_rows = OrderedDict()
     cache_lock = Lock()
+    cached_graph = None
+    graph_state = None
+    full_bytes = compact_bytes = 0
+    full_limit = max(0, int(_DISTANCE_FULL_CACHE_BYTES))
+    compact_limit = max(0, int(_DISTANCE_COMPACT_CACHE_BYTES))
+    work_limit = max(8, int(_DISTANCE_WORK_BYTES))
+    metrics = dict(rows_calculated=0, full_hits=0, compact_hits=0, graph_resets=0)
 
-    def target_signature(target_indices: np.ndarray) -> bytes:
-        values = np.ascontiguousarray(target_indices, dtype=np.int64)
-        return values.tobytes()
+    def graph_snapshot(adjacency):
+        return (
+            adjacency.shape, adjacency.format, adjacency.dtype.str,
+            adjacency.indptr.copy(), adjacency.indices.copy(), adjacency.data.copy(),
+        )
+
+    def graph_unchanged(adjacency):
+        # Object identity and buffer addresses alone miss edits to edge costs or
+        # topology. Compare the sparse arrays too, without retaining old graphs.
+        return (
+            adjacency is cached_graph
+            and adjacency.shape == graph_state[0]
+            and adjacency.format == graph_state[1]
+            and adjacency.dtype.str == graph_state[2]
+            and np.array_equal(adjacency.indptr, graph_state[3])
+            and np.array_equal(adjacency.indices, graph_state[4])
+            and np.array_equal(adjacency.data, graph_state[5])
+        )
+
+    def store_full(source, row):
+        nonlocal full_bytes
+        size = row.nbytes
+        if size > full_limit:
+            return
+        previous = full_rows.pop(source, None)
+        if previous is not None:
+            full_bytes -= previous.nbytes
+        while full_rows and full_bytes + size > full_limit:
+            _key, evicted = full_rows.popitem(last=False)
+            full_bytes -= evicted.nbytes
+        retained = row.copy()
+        retained.flags.writeable = False
+        full_rows[source] = retained
+        full_bytes += size
+
+    def store_compact(source, target_key, row):
+        nonlocal compact_bytes
+        key = (source, target_key)
+        # Charge target bytes per entry even though rows from the same call
+        # share that immutable object. This conservatively bounds key storage.
+        size = row.nbytes + len(target_key)
+        if size > compact_limit:
+            return
+        previous = compact_rows.pop(key, None)
+        if previous is not None:
+            compact_bytes -= previous.nbytes + len(target_key)
+        while compact_rows and compact_bytes + size > compact_limit:
+            old_key, evicted = compact_rows.popitem(last=False)
+            compact_bytes -= evicted.nbytes + len(old_key[1])
+        row.flags.writeable = False
+        compact_rows[key] = row
+        compact_bytes += size
 
     def cached_network_distance_matrix(adjacency, source_indices, target_indices):
+        nonlocal cached_graph, graph_state, full_bytes, compact_bytes
         sources = np.asarray(source_indices, dtype=int).reshape(-1)
         targets = np.asarray(target_indices, dtype=int).reshape(-1)
-        if len(sources) == 0:
-            return np.empty((len(targets), 0), dtype=float)
+        result = np.empty((len(targets), len(sources)), dtype=float)
+        if len(sources) == 0 or len(targets) == 0:
+            return result
 
-        try:
-            data_pointer = int(adjacency.data.__array_interface__["data"][0])
-        except (AttributeError, KeyError, TypeError):
-            data_pointer = id(adjacency)
-        graph_key = (
-            id(adjacency),
-            data_pointer,
-            tuple(int(value) for value in adjacency.shape),
-            int(adjacency.nnz),
-        )
-        target_key = target_signature(targets)
+        positions = {}
+        for column, source in enumerate(sources):
+            positions.setdefault(int(source), []).append(column)
+        target_key = np.ascontiguousarray(targets, dtype=np.int64).tobytes()
+
+        def set_columns(source, values):
+            for column in positions[source]:
+                result[:, column] = values
+
+        # A candidate scan can request an uncached source on several threads at
+        # once. Keep calculation and insertion in the same critical section, so
+        # each missing row is calculated once, not once per candidate worker.
         with cache_lock:
-            missing = [
-                int(source)
-                for source in sources
-                if (graph_key, target_key, int(source)) not in cache
-            ]
+            if graph_state is None or not graph_unchanged(adjacency):
+                full_rows.clear()
+                compact_rows.clear()
+                full_bytes = compact_bytes = 0
+                cached_graph = adjacency
+                graph_state = graph_snapshot(adjacency)
+                metrics["graph_resets"] += 1
 
-        if missing:
-            # Dijkstra returns one full graph row per source. Keep peak memory
-            # bounded and retain only the demand-node columns needed by the
-            # clustering optimizer.
-            node_count = max(1, int(adjacency.shape[0]))
-            bytes_per_source = max(8, node_count * 8)
-            max_batch = max(1, min(len(missing), (192 * 1024 * 1024) // bytes_per_source))
-            for start in range(0, len(missing), max_batch):
-                batch = missing[start : start + max_batch]
+            missing = []
+            for source in positions:
+                row = full_rows.get(source)
+                if row is not None:
+                    full_rows.move_to_end(source)
+                    compact = np.asarray(row[targets], dtype=float)
+                    store_compact(source, target_key, compact)
+                    set_columns(source, compact)
+                    metrics["full_hits"] += 1
+                    continue
+                key = (source, target_key)
+                compact = compact_rows.get(key)
+                if compact is not None:
+                    compact_rows.move_to_end(key)
+                    set_columns(source, compact)
+                    metrics["compact_hits"] += 1
+                    continue
+                missing.append(source)
+
+            bytes_per_source = max(8, int(adjacency.shape[0]) * 8)
+            batch_size = max(1, work_limit // bytes_per_source)
+            for start in range(0, len(missing), batch_size):
+                batch = missing[start : start + batch_size]
                 calculated = dijkstra(
-                    adjacency,
-                    directed=False,
-                    indices=np.asarray(batch, dtype=int),
+                    adjacency, directed=False, indices=np.asarray(batch, dtype=int),
                     return_predecessors=False,
                 )
                 calculated = np.asarray(calculated, dtype=float)
                 if calculated.ndim == 1:
                     calculated = calculated[None, :]
-                compact = np.asarray(calculated[:, targets], dtype=float)
-                with cache_lock:
-                    for source, row in zip(batch, compact):
-                        cache.setdefault(
-                            (graph_key, target_key, int(source)), row.copy()
-                        )
+                for source, row in zip(batch, calculated):
+                    compact = np.asarray(row[targets], dtype=float)
+                    set_columns(source, compact)
+                    store_full(source, row)
+                    store_compact(source, target_key, compact)
+                metrics["rows_calculated"] += len(batch)
+        return result
 
+    def cache_info():
         with cache_lock:
-            columns = [
-                cache[(graph_key, target_key, int(source))] for source in sources
-            ]
-        return np.column_stack(columns)
+            return dict(
+                metrics, full_entries=len(full_rows), compact_entries=len(compact_rows),
+                full_bytes=full_bytes, compact_bytes=compact_bytes,
+                full_limit=full_limit, compact_limit=compact_limit,
+            )
 
     cached_network_distance_matrix._ls_compact_cache = True
-    cached_network_distance_matrix._ls_cache = cache
+    cached_network_distance_matrix._ls_cache = compact_rows
+    cached_network_distance_matrix._ls_cache_info = cache_info
     engine.network_distance_matrix = cached_network_distance_matrix
 
 
