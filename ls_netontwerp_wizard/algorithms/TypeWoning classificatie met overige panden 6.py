@@ -632,6 +632,8 @@ class WoningTyperingSortedAlgorithm(QgsProcessingAlgorithm):
         return {}
 
     def processAlgorithm(self, parameters, context, feedback):
+        if feedback.isCanceled():
+            raise QgsProcessingException("BAG-woningtypen bepalen geannuleerd.")
         fetch_mode = self.parameterAsEnum(parameters, self.FETCH_MODE, context)
         tile_size = self.parameterAsInt(parameters, self.TILE_SIZE, context)
         buffer_dist = self.parameterAsDouble(parameters, self.BUFFER, context)
@@ -644,6 +646,8 @@ class WoningTyperingSortedAlgorithm(QgsProcessingAlgorithm):
             raise QgsProcessingException("PDOK BAG panden-laag ongeldig.")
 
         lod22_layer = self.create_3dbag_lod22_layer() if use_3dbag_lod22 else None
+        if feedback.isCanceled():
+            raise QgsProcessingException("BAG-woningtypen bepalen geannuleerd.")
         if lod22_layer is not None:
             feedback.pushInfo(
                 f"3DBAG controle actief: {BAG3D_LOD22_TYPENAME}, hoogste panddeel op basis van {BAG3D_TOP_HEIGHT_FIELD}."
@@ -733,20 +737,29 @@ class WoningTyperingSortedAlgorithm(QgsProcessingAlgorithm):
                 feats_to_add.append(new_feat)
 
             if feats_to_add:
-                sink.addFeatures(feats_to_add, QgsFeatureSink.FastInsert)
+                if not sink.addFeatures(feats_to_add, QgsFeatureSink.FastInsert):
+                    raise QgsProcessingException(
+                        "BAG-woningtypen konden niet volledig worden opgeslagen. "
+                        "Controleer de uitvoermap en beschikbare schijfruimte."
+                    )
 
         def finish_future(future):
+            if feedback.isCanceled():
+                raise QgsProcessingException("BAG-woningtypen bepalen geannuleerd.")
             try:
                 write_results(future.result())
             except Exception as e:
-                feedback.reportError(f"Fout in tegelberekening: {e}")
+                raise QgsProcessingException(
+                    f"BAG-woningtypen niet afgerond: fout in tegelberekening: {e}"
+                ) from e
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
             for r in range(rows):
                 for c in range(cols):
                     if feedback.isCanceled():
-                        executor.shutdown(wait=False)
-                        return {}
+                        for pending in futures:
+                            pending.cancel()
+                        raise QgsProcessingException("BAG-woningtypen bepalen geannuleerd.")
 
                     t_xmin = xmin + (c * tile_size)
                     t_ymin = ymin + (r * tile_size)
@@ -768,6 +781,10 @@ class WoningTyperingSortedAlgorithm(QgsProcessingAlgorithm):
                     lod22_candidate_ids = set()
 
                     for pand in panden_layer.getFeatures(request):
+                        if feedback.isCanceled():
+                            for pending in futures:
+                                pending.cancel()
+                            raise QgsProcessingException("BAG-woningtypen bepalen geannuleerd.")
                         attrs = pand.attributes()
                         if is_excluded_status(attrs[idx_status]):
                             continue
@@ -834,5 +851,12 @@ class WoningTyperingSortedAlgorithm(QgsProcessingAlgorithm):
                 tiles_processed += 1
                 feedback.setProgress(int((tiles_processed / total_tiles) * 100))
 
+        if feedback.isCanceled():
+            raise QgsProcessingException("BAG-woningtypen bepalen geannuleerd.")
+        if not sink.flushBuffer():
+            raise QgsProcessingException(
+                "BAG-woningtypen konden niet volledig worden opgeslagen. "
+                "Controleer de uitvoermap en beschikbare schijfruimte."
+            )
         self.style_output_layer(context, feedback, dest_id, output_field_name)
         return {self.OUTPUT: dest_id}

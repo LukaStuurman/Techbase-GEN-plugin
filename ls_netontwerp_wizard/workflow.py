@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -84,21 +85,38 @@ class StageFeedback(QgsProcessingFeedback):
         self.start = float(start)
         self.end = float(end)
         self.title = title
+        self._mapped_progress = self.start
+        self._last_callback_at = None
+        self._last_callback_progress = None
+
+    def _notify(self, message):
+        self._last_callback_at = time.monotonic()
+        self._last_callback_progress = self._mapped_progress
+        self.callback(self._mapped_progress, message)
 
     def setProgress(self, progress):
-        mapped = self.start + (self.end - self.start) * float(progress) / 100.0
-        self.callback(mapped, self.title)
+        value = max(0.0, min(100.0, float(progress)))
+        super().setProgress(value)
+        self._mapped_progress = self.start + (self.end - self.start) * value / 100.0
+        # A feature loop can report the same percentage thousands of times.
+        # Keep the native feedback current while limiting costly GUI/event-loop
+        # refreshes; the first update, completion and all messages stay immediate.
+        now = time.monotonic()
+        if (self._last_callback_at is None
+                or now - self._last_callback_at >= 0.05
+                or (value == 100.0 and self._last_callback_progress != self.end)):
+            self._notify(self.title)
 
     def pushInfo(self, info):
         text = str(info).strip()
         if text:
-            self.callback(self.start, f"{self.title}: {text}")
+            self._notify(f"{self.title}: {text}")
 
     def pushWarning(self, warning):
-        self.callback(self.start, f"{self.title}: waarschuwing: {warning}")
+        self._notify(f"{self.title}: waarschuwing: {warning}")
 
     def reportError(self, error, fatalError=False):
-        self.callback(self.start, f"{self.title}: {error}")
+        self._notify(f"{self.title}: {error}")
         super().reportError(error, fatalError)
 
 

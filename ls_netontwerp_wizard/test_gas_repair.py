@@ -198,7 +198,10 @@ class AlgorithmAPI:
     def parameterAsSink(self, parameters, name, context, fields, *_args):
         self.output_features = []
         self.output_fields = fields
-        sink = SimpleNamespace(addFeature=lambda feature, mode: self.output_features.append(feature))
+        def add_feature(feature, mode):
+            self.output_features.append(feature)
+            return True
+        sink = SimpleNamespace(addFeature=add_feature, flushBuffer=lambda: True)
         return sink, "in-memory-test-output"
 
 

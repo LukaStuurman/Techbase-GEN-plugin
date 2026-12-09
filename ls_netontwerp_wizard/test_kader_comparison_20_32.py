@@ -21,7 +21,7 @@ def load_rates():
     tree = ast.parse(SOURCE.read_text(encoding="utf-8-sig"))
     symbols = {
         "clean_text", "parse_doorlaat", "normalize_gas", "get_gas_advies",
-        "map_gebruiksdoel", "woonhuis_ontwerp", "amp_to_ontwerp", "parse_bouwjaar",
+        "map_gebruiksdoel", "_map_normalized_usage", "woonhuis_ontwerp", "amp_to_ontwerp", "parse_bouwjaar",
         "calculate_ontwerpstroom", "calculate_opwek_ontwerpstroom",
     }
     funcs = [node for node in tree.body

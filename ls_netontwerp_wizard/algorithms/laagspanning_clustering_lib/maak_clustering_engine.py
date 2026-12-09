@@ -12,6 +12,7 @@ import tempfile
 import time
 import warnings
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from collections import Counter, defaultdict
 from pathlib import Path
 from threading import Lock
@@ -4915,6 +4916,26 @@ def _add_north_arrow(
     )
 
 
+@contextmanager
+def _defer_map_redraws(canvas):
+    """Build a private export figure without redrawing after every layer.
+
+    GeoPandas requests draw_idle after each plot. On Agg that immediately
+    renders all earlier layers and labels again. Explicit draws used to measure
+    the coordinate frame and legend, and the final exports, remain unchanged.
+    """
+    had_instance_method = "draw_idle" in vars(canvas)
+    original = canvas.draw_idle
+    canvas.draw_idle = lambda *args, **kwargs: None
+    try:
+        yield
+    finally:
+        if had_instance_method:
+            canvas.draw_idle = original
+        else:
+            del canvas.draw_idle
+
+
 def make_map(
     cables: gpd.GeoDataFrame,
     connections: gpd.GeoDataFrame,
@@ -4974,61 +4995,62 @@ def make_map(
         image, extent, zoom = osm
         axis.imshow(image, extent=extent, interpolation="bilinear", zorder=0)
         log(f"OpenStreetMap-achtergrond geladen op zoomniveau {zoom}.")
-    cables.plot(ax=axis, color="#c6c6c6", linewidth=0.18, zorder=1)
-    for i in range(station_count):
-        area = areas.iloc[[i]]
-        route = routes.iloc[[i]]
-        subset = connections[
-            connections["Cluster"] == stations_design.iloc[i]["Cluster"]
-        ]
-        area.plot(
+    with _defer_map_redraws(figure.canvas):
+        cables.plot(ax=axis, color="#c6c6c6", linewidth=0.18, zorder=1)
+        for i in range(station_count):
+            area = areas.iloc[[i]]
+            route = routes.iloc[[i]]
+            subset = connections[
+                connections["Cluster"] == stations_design.iloc[i]["Cluster"]
+            ]
+            area.plot(
+                ax=axis,
+                facecolor=colors[i],
+                edgecolor=colors[i],
+                alpha=0.36,
+                linewidth=0.7,
+                zorder=2,
+            )
+            route.plot(ax=axis, color=colors[i], linewidth=1.05, zorder=3)
+            subset.plot(
+                ax=axis,
+                color=colors[i],
+                edgecolor="#222222",
+                linewidth=0.18,
+                markersize=18.0,
+                zorder=4,
+            )
+            _plot_connection_currents(axis, subset)
+
+        if plan_map is not None:
+            plan_map.plot(
+                ax=axis,
+                facecolor="none",
+                edgecolor="#303030",
+                linewidth=1.15,
+                zorder=6,
+            )
+
+        existing = stations_design[stations_design["Type"] == "Bestaand"]
+        new = stations_design[stations_design["Type"] == "Nieuw"]
+        existing.plot(
             ax=axis,
-            facecolor=colors[i],
-            edgecolor=colors[i],
-            alpha=0.36,
+            marker="s",
+            facecolor="#e31a1c",
+            edgecolor="black",
+            linewidth=0.9,
+            markersize=38,
+            zorder=7,
+        )
+        new.plot(
+            ax=axis,
+            marker="*",
+            facecolor="#9ecae1",
+            edgecolor="black",
             linewidth=0.7,
-            zorder=2,
+            markersize=115,
+            zorder=8,
         )
-        route.plot(ax=axis, color=colors[i], linewidth=1.05, zorder=3)
-        subset.plot(
-            ax=axis,
-            color=colors[i],
-            edgecolor="#222222",
-            linewidth=0.18,
-            markersize=18.0,
-            zorder=4,
-        )
-        _plot_connection_currents(axis, subset)
-
-    if plan_map is not None:
-        plan_map.plot(
-            ax=axis,
-            facecolor="none",
-            edgecolor="#303030",
-            linewidth=1.15,
-            zorder=6,
-        )
-
-    existing = stations_design[stations_design["Type"] == "Bestaand"]
-    new = stations_design[stations_design["Type"] == "Nieuw"]
-    existing.plot(
-        ax=axis,
-        marker="s",
-        facecolor="#e31a1c",
-        edgecolor="black",
-        linewidth=0.9,
-        markersize=38,
-        zorder=7,
-    )
-    new.plot(
-        ax=axis,
-        marker="*",
-        facecolor="#9ecae1",
-        edgecolor="black",
-        linewidth=0.7,
-        markersize=115,
-        zorder=8,
-    )
     for _, row in stations_design.iterrows():
         max_current_label = int(round(float(row.get("Max_A", 0.0))))
         load_label = int(round(float(row.get("Belast_A", 0.0))))

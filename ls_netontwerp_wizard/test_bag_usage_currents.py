@@ -12,7 +12,7 @@ def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     app = QgsApplication([], False)
     app.initQgis()
-    from ls_netontwerp_wizard.current_edit_metadata import current_choice
+    from ls_netontwerp_wizard.current_edit_metadata import CHOICE_FIELDS, current_choice
     from ls_netontwerp_wizard.test_connection_sources import make_layer, add
     from ls_netontwerp_wizard.connection_sources import add_selected_objects, CURRENT_FIELDS
     from ls_netontwerp_wizard.bag_current_rules import has_residential_usage
@@ -69,7 +69,8 @@ def main():
     target.dataProvider().changeAttributeValues({legacy.id(): {target.fields().lookupField(name): 77 for name in CURRENT_FIELDS}})
     # Earlier imports with inherited positive currents still need explicit review.
     assert zero.refresh(review_layer=target) == 5
-    assert zero.table.columnCount() == 13
+    assert zero.table.columnCount() == 14
+    assert zero.table.horizontalHeaderItem(5).text() == "Gas (bron)"
     assert zero.table.item(0, 1).text()
     assert "Teststraat" in zero.table.item(0, 2).text()
     # The actual repair action fills a business category and stores gas metadata.
@@ -97,7 +98,11 @@ def main():
     assert ok, output
     recalculated = context.getMapLayer(output[alg.OUTPUT])
     assert recalculated is not None and recalculated.featureCount() == 9
-    assert len(recalculated.fields()) == len(target.fields())
+    # A new processing sink retains explicit review choices in feature fields.
+    # Existing fields stay unique; only the calculation labels/choice fields are added.
+    output_names = [field.name() for field in recalculated.fields()]
+    assert len(output_names) == len(set(output_names))
+    assert set(output_names) == {field.name() for field in target.fields()} | set(CHOICE_FIELDS) | {"KaderVersie", "KaderType"}
     by_id = {f["BAG_VBO_ID"]: f for f in recalculated.getFeatures()}
     assert [by_id["0000000000000001"][name] for name in CURRENT_FIELDS] == [7.0, 7.5, 8.9, 9.2, 8.9, 9.2]
     assert by_id["0000000000000001"]["Nieuwbouw"] == "1"

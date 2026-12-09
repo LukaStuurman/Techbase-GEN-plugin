@@ -181,6 +181,16 @@ def get_gas_advies(gas_cat, el_amp, gas_config):
 def map_gebruiksdoel(gebruiksdoel, type_woning, config):
     g = clean_text(gebruiksdoel)
     tw = clean_text(type_woning)
+    cache = config.get('_USAGE_CACHE')
+    key = (g, tw)
+    if cache is not None and key in cache:
+        return cache[key]
+    result = _map_normalized_usage(g, tw, config)
+    if cache is not None and len(cache) < 4096:
+        cache[key] = result
+    return result
+
+def _map_normalized_usage(g, tw, config):
     # Huishoudelijk is an explicit GEN usage: never use the business fallback.
     if g in ("huishoudelijk", "huishoudelijke aansluiting", "huishoudelijk gebruik"):
         return 1
@@ -679,6 +689,9 @@ class OntwerpstroomSpatial(QgsProcessingAlgorithm):
         import json
         from ls_netontwerp_wizard.design_rate_profiles import parse_k20_rates
 
+        if feedback.isCanceled():
+            raise QgsProcessingException("Ontwerpstroomberekening geannuleerd.")
+
         def parse_woon(mat_name):
             raw = self.parameterAsMatrix(parameters, mat_name, context)
             cfg = {}
@@ -785,6 +798,9 @@ class OntwerpstroomSpatial(QgsProcessingAlgorithm):
             'GAS_ADVIES': cfg_gas, 
             'REGEX_MAP': cfg_regex, 
             'GEBRUIKS_MAP': cfg_kw,
+            # Repeated use/type pairs share these rules within this calculation.
+            # A fresh cache per run means edited tables are always reread.
+            '_USAGE_CACHE': {},
             'OPWEK_RULES': {
                 'zero_ids': opwek_zero_ids,
                 'zero_text': opwek_zero_text
@@ -806,6 +822,8 @@ class OntwerpstroomSpatial(QgsProcessingAlgorithm):
         choice_layer = self.parameterAsVectorLayer(parameters, self.INPUT_LAYER, context)
         source_points = self.parameterAsSource(parameters, self.INPUT_LAYER, context)
         source_panden = self.parameterAsSource(parameters, self.INPUT_PANDEN, context)
+        if source_points is None or source_panden is None:
+            raise QgsProcessingException("De aansluitingen of woningtypen kunnen niet worden geopend.")
         
         name_door = self.parameterAsString(parameters, self.FLD_DOORLAAT, context)
         name_gebr = self.parameterAsString(parameters, self.FLD_GEBRUIK, context)
@@ -849,6 +867,8 @@ class OntwerpstroomSpatial(QgsProcessingAlgorithm):
                     fields.append(QgsField(f, QVariant.String))
             
         (sink, dest_id) = self.parameterAsSink(parameters, self.OUTPUT, context, fields, source_points.wkbType(), source_points.sourceCrs())
+        if sink is None:
+            raise QgsProcessingException("De uitvoer voor de ontwerpstroom kan niet worden aangemaakt.")
         
         idx_door = fields.indexOf(name_door)
         idx_gebr = fields.indexOf(name_gebr)
@@ -865,12 +885,11 @@ class OntwerpstroomSpatial(QgsProcessingAlgorithm):
         automatic_current_unknown_gas_count = 0
         kader20_amp_conversion = lambda nominal: amp_to_ontwerp(nominal, cfg_amp)
         
-        req_panden = QgsFeatureRequest()
-        req_panden.setSubsetOfAttributes([name_woning, name_bouwjaar], source_panden.fields())
+        building_lookup = None
         
         for feat in source_points.getFeatures():
             if feedback.isCanceled(): 
-                break
+                raise QgsProcessingException("Ontwerpstroomberekening geannuleerd.")
                 
             attrs = feat.attributes()
             val_door = str(attrs[idx_door]) if idx_door >= 0 and attrs[idx_door] is not None else ""
@@ -887,35 +906,13 @@ class OntwerpstroomSpatial(QgsProcessingAlgorithm):
             val_bouwjaar = 0
             
             if geom:
-                req_panden.setFilterRect(geom.boundingBox())
-                found_pand = False
-                
-                for pand in source_panden.getFeatures(req_panden):
-                    if pand.geometry().intersects(geom):
-                        try: 
-                            val_woning = str(pand[name_woning])
-                        except: pass
-                        try: 
-                            raw_bj = pand[name_bouwjaar]
-                            if raw_bj: val_bouwjaar = int(float(raw_bj))
-                        except: pass
-                        found_pand = True
-                        break 
-                
-                if not found_pand:
-                    geom_buf = geom.buffer(1.0, 5) 
-                    req_panden.setFilterRect(geom_buf.boundingBox())
-                    
-                    for pand in source_panden.getFeatures(req_panden):
-                        if pand.geometry().intersects(geom_buf):
-                            try: 
-                                val_woning = str(pand[name_woning])
-                            except: pass
-                            try: 
-                                raw_bj = pand[name_bouwjaar]
-                                if raw_bj: val_bouwjaar = int(float(raw_bj))
-                            except: pass
-                            break 
+                if building_lookup is None:
+                    from ls_netontwerp_wizard.current_spatial_lookup import CurrentBuildingLookup
+                    building_lookup = CurrentBuildingLookup(
+                        source_panden, source_points, name_woning, name_bouwjaar,
+                        context, feedback,
+                    )
+                val_woning, val_bouwjaar = building_lookup.match(geom)
             
             if is_bag_object(val_door) and has_residential_usage(val_gebr) and clean_text(val_woning) in ("", "null", "none"):
                 # A type explicitly chosen in the review page remains available
@@ -1117,12 +1114,26 @@ class OntwerpstroomSpatial(QgsProcessingAlgorithm):
             if persist_choices:
                 for name in CHOICE_FIELDS:
                     new_feat[name] = editor_choice.get(name, "")
-            sink.addFeature(new_feat, QgsFeatureSink.FastInsert)
+            if not sink.addFeature(new_feat, QgsFeatureSink.FastInsert):
+                raise QgsProcessingException(
+                    f"Ontwerpstroom voor aansluiting {feat.id()} kon niet worden opgeslagen: "
+                    + sink.lastError()
+                )
             
             count += 1
             if count % 200 == 0:
-                 feedback.setProgress(int(100 * count / total))
+                if total > 0:
+                    feedback.setProgress(min(99, int(100 * count / total)))
+                else:
+                    feedback.pushInfo(f"{count} aansluitingen verwerkt; totaal nog onbekend.")
                  
+        if feedback.isCanceled():
+            raise QgsProcessingException("Ontwerpstroomberekening geannuleerd.")
+        if not sink.flushBuffer():
+            raise QgsProcessingException(
+                "De ontwerpstroomuitvoer kon niet volledig worden opgeslagen: " + sink.lastError()
+            )
+        feedback.setProgress(100)
         if automatic_minimum_business_count:
             feedback.pushInfo(
                 f"Kader 2.0: {automatic_minimum_business_count} kleinzakelijke "

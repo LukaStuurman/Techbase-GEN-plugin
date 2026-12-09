@@ -1,0 +1,443 @@
+{
+  "title": "Den Dungen performance and equivalence evidence, v1.33.13",
+  "date": "2026-12-09",
+  "baseline_commit": "a385d566f76cd75d4eff4c4f50bdce5f5847dcba",
+  "environment": {
+    "qgis": "3.40.6-Bratislava",
+    "python": "3.13.5",
+    "qt_platform": "offscreen",
+    "matplotlib_backend": "Agg",
+    "threads": 4,
+    "framework": "2.0",
+    "max_route_m": 850,
+    "use_3dbag": false
+  },
+  "source_code": {
+    "fingerprint_algorithm": "SHA256 of json.dumps(product_code_hashes, sort_keys=True), UTF-8",
+    "baseline_fingerprint": "9d81d91f0457177f9a899827f31a2ed3f38dfccf821777156fda631fa2775db1",
+    "candidate_fingerprint": "e3642415a7a1a08db0e8f8530b5d4f136944558e597c8fa6d99f893a8ab57b0d",
+    "changed_product_files": {
+      "ls_netontwerp_wizard/algorithms/Ontwersptroom TRAFO, KABEL & OPWEK voor XML KADER 2026 V5.py": "366784c5419ce546f71830a7b66ea3aeca9c7ca7c4e42280a9a5e5da2668380c",
+      "ls_netontwerp_wizard/algorithms/TypeWoning classificatie met overige panden 6.py": "9e16ec57f8ce7c54ae7695cba9e57d8f0781e34c41ef0108d2a97b07f8b0876a",
+      "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/maak_clustering_engine.py": "1f1bc4f2475e6ced3b3e7927e4d257182185aa7de63ecee85462a94a8a55e63a",
+      "ls_netontwerp_wizard/automatic_clustering_optimization.py": "f394b06dd6952a71f317ae7f3ef8319cc49f75310437eafb049672a69bc27bc9",
+      "ls_netontwerp_wizard/current_spatial_lookup.py": "96cc25d394ee2944a8c2a29f7adaa9c0e2c38e582f919961042706e7fd728982",
+      "ls_netontwerp_wizard/workflow.py": "33b3a5207002d3b5335d67bc29ecefde56cfbfa78ac3063bb240eb71f419f7a3"
+    }
+  },
+  "full_clustering": {
+    "status": "passed",
+    "baseline_report": "warm_final_baseline/report.json",
+    "candidate_report": "warm_new/report.json",
+    "order": "candidate first, then repeated baseline after discovering 4 remaining missing OSM cache tiles in the first baseline",
+    "before_seconds": 289.01532512899985,
+    "after_seconds": 95.28473421199988,
+    "speedup": 3.0331755398085805,
+    "reduction_percent": 67.03125200386165,
+    "osm_cache": {
+      "tiles": 324,
+      "content_signature": "246b7de6694fe61a43f3f153262a62b48d4f864d8fb51dbc4917751152299624"
+    },
+    "same_normalized_settings": true,
+    "normalized_settings_sha256": "7e94ed41961cebea06a68c1d3d159db556b1969c6ca9823130e476732bb65415",
+    "code_matches_completed_run": true,
+    "original_files_checked": 70,
+    "original_files_unchanged": true,
+    "comparison": {
+      "equal": true,
+      "different_tables": [],
+      "tables": {
+        "aangevulde_aansluitkabels": 1,
+        "aansluitingen_geclusterd": 2763,
+        "bag_panden_appartementen": 11,
+        "cluster_kabelroutes": 63,
+        "clustergebieden": 63,
+        "flatkasten": 19,
+        "inpandige_appartementssleuven": 127,
+        "interne_netkoppelingen": 148,
+        "originele_aansluitkabels": 4678,
+        "originele_ls_kabels": 1721,
+        "plangebied": 1,
+        "sleuven_genood": 12275,
+        "stationomtrekken": 31,
+        "stations_ontwerp": 63,
+        "verdeelkasten": 48
+      },
+      "comparison": "every feature table: exact schema, row IDs, all attributes and geometry bytes"
+    },
+    "map_comparison": {
+      "equal": true,
+      "baseline": {
+        "size": [
+          8823,
+          6583
+        ],
+        "dpi": [
+          599.9988,
+          599.9988
+        ],
+        "rgba_pixel_sha256": "fd6a32cda98ba0ead5df6eb84e0a4b36bf836426ede1f4ce8b96055106ffd917"
+      },
+      "candidate": {
+        "size": [
+          8823,
+          6583
+        ],
+        "dpi": [
+          599.9988,
+          599.9988
+        ],
+        "rgba_pixel_sha256": "fd6a32cda98ba0ead5df6eb84e0a4b36bf836426ede1f4ce8b96055106ffd917"
+      },
+      "comparison": "every decoded RGBA pixel, image dimensions and DPI"
+    },
+    "copied_input_hashes": {
+      "01_gen_import.gpkg": "93894bfdcbd704b39f310702a218d5bd4453fda9aee5b1fb77f578c04ae800b2",
+      "03_woningtypen.gpkg": "42e0e221e101003157170da7a829cf79589d5c25999e1355c9f9318333b86793",
+      "04_ls_aansluitingen.gpkg": "dcb5898f66390f0514cf249ab7a774f7c63b57ec395e95cc3041261de119ced1",
+      "generated_test_scope.gpkg": "7294ab2e9f832e3c43e7fa3f57cd34b73cfa23b528ce64ca12840678ca843307",
+      "02_buurtgebied.gpkg": "8e383aaf54434cfb54b371e5fc2828825a94a6871165e5ae164b4a117166e1c4",
+      "nieuwe_sleuven.gpkg": "479b40daf534d0c81a9d8935ea80c9b57d1334b6fa1cee071ac0ef1ccebcceef"
+    },
+    "pdf_validation": {
+      "baseline": [
+        "Pages:           1",
+        "Page size:       1058.76 x 789.96 pts",
+        "PDF version:     1.4"
+      ],
+      "candidate": [
+        "Pages:           1",
+        "Page size:       1058.76 x 789.96 pts",
+        "PDF version:     1.4"
+      ]
+    },
+    "validation": {
+      "connections": 2763,
+      "stations": 63,
+      "sum_current_a": 26206.2,
+      "max_route_m": 783.2503132183176,
+      "max_utilization_percent": 99.77400000000003,
+      "unique_source_ids": true,
+      "capacity_limits_passed": true,
+      "source_ids_currents_assets_and_geometry_preserved": true,
+      "route_limits_passed": true,
+      "all_vector_layers_valid": true,
+      "layouts": [
+        "Clustering overzicht",
+        "Scope"
+      ]
+    },
+    "network_validation": {
+      "connections_checked": 2763,
+      "unreachable": [],
+      "shared_route_m": 0.0,
+      "route_outside_network_m": 0.0,
+      "method": "independent graphs from stored route vertices; station anchors and original snap distances"
+    }
+  },
+  "solver": {
+    "status": "passed",
+    "scope": "Automatic solver only, identical real Den Dungen capture; no render/network/profile IO inside timing",
+    "baseline_commit": "a385d566f76cd75d4eff4c4f50bdce5f5847dcba",
+    "threads": 4,
+    "before_seconds": 141.62838862500007,
+    "after_seconds": 67.41229293800006,
+    "speedup": 2.1009282202469732,
+    "reduction_percent": 52.40199115977195,
+    "before_dijkstra": {
+      "calls": 295,
+      "source_rows": 20431,
+      "seconds": 90.65784975900146
+    },
+    "after_dijkstra": {
+      "calls": 39,
+      "source_rows": 177,
+      "seconds": 0.7517847080007414
+    },
+    "new_cache": {
+      "rows_calculated": 114,
+      "full_hits": 40772,
+      "compact_hits": 0,
+      "graph_resets": 1,
+      "full_entries": 114,
+      "compact_entries": 20368,
+      "full_bytes": 44764608,
+      "compact_bytes": 31446336,
+      "full_limit": 134217728,
+      "compact_limit": 67108864
+    },
+    "exact_checks": {
+      "assignment": {
+        "identical": true,
+        "shape": [
+          2763
+        ],
+        "dtype_before": "int64",
+        "dtype_after": "int64"
+      },
+      "minimum_utilization": {
+        "identical": true,
+        "shape": [],
+        "dtype_before": "float64",
+        "dtype_after": "float64"
+      },
+      "node_ownership": {
+        "identical": true,
+        "shape": [
+          49084
+        ],
+        "dtype_before": "int64",
+        "dtype_after": "int64"
+      },
+      "selected_candidates": {
+        "identical": true,
+        "shape": [
+          32
+        ],
+        "dtype_before": "int64",
+        "dtype_after": "int64"
+      },
+      "unit_distances": {
+        "identical": true,
+        "shape": [
+          2763
+        ],
+        "dtype_before": "float64",
+        "dtype_after": "float64"
+      },
+      "candidate_nodes": {
+        "identical": true,
+        "count": 83
+      },
+      "source_nodes": {
+        "identical": true,
+        "count": 31
+      }
+    },
+    "input_sha256": "0cd209095695a06ce4c721bc6711b69f52c257a0f0d628ccff8b33c301fa0de9"
+  },
+  "design_current": {
+    "scope": "Actual current Processing method with cached real input layers and new GeoPackage sink; excludes BAG download/classification and layout",
+    "runs": [
+      {
+        "variant": "baseline",
+        "seconds": 0.9779853569998522,
+        "count": 2763,
+        "rows_fields_wkb_sha256": "59d1c8c78940255352ec0854981c878321853ed1d7fed1cc228dfc1ce9b104a4"
+      },
+      {
+        "variant": "improved",
+        "seconds": 0.44409227699998155,
+        "count": 2763,
+        "rows_fields_wkb_sha256": "59d1c8c78940255352ec0854981c878321853ed1d7fed1cc228dfc1ce9b104a4"
+      },
+      {
+        "variant": "baseline",
+        "seconds": 1.0012565909999012,
+        "count": 2763,
+        "rows_fields_wkb_sha256": "59d1c8c78940255352ec0854981c878321853ed1d7fed1cc228dfc1ce9b104a4"
+      },
+      {
+        "variant": "improved",
+        "seconds": 0.5362192390000473,
+        "count": 2763,
+        "rows_fields_wkb_sha256": "59d1c8c78940255352ec0854981c878321853ed1d7fed1cc228dfc1ce9b104a4"
+      },
+      {
+        "variant": "baseline",
+        "seconds": 0.9254094349998923,
+        "count": 2763,
+        "rows_fields_wkb_sha256": "59d1c8c78940255352ec0854981c878321853ed1d7fed1cc228dfc1ce9b104a4"
+      },
+      {
+        "variant": "improved",
+        "seconds": 0.5009106219999921,
+        "count": 2763,
+        "rows_fields_wkb_sha256": "59d1c8c78940255352ec0854981c878321853ed1d7fed1cc228dfc1ce9b104a4"
+      }
+    ],
+    "medians": {
+      "baseline": 0.9779853569998522,
+      "improved": 0.5009106219999921
+    },
+    "speedup": 1.9524148900956377,
+    "reduction_percent": 48.78137812445102,
+    "all_rows_fields_geometries_equal": true,
+    "safe_actual_geometry_bounds": true
+  },
+  "prepare": {
+    "status": "passed",
+    "live_baseline_seconds": 29.350379203000102,
+    "live_baseline_phases": {
+      "import": 6.695449063000069,
+      "housing": 21.249356758999966,
+      "current": 0.8755789259998892
+    },
+    "before_seconds": 8.065921819000323,
+    "after_seconds": 7.895358213999771,
+    "before_phases": {
+      "import": 6.421031549999952,
+      "housing": 0.28592442399985885,
+      "current": 0.8463255440001376
+    },
+    "after_phases": {
+      "import": 6.730356664999817,
+      "housing": 0.26484701399976984,
+      "current": 0.41093971500004045
+    },
+    "reduction_percent": 2.1146201119724206,
+    "speedup": 1.021603022988636,
+    "source_hashes": {
+      "xml": "b166c8f4902259d6a1ee890381080f82a51ab356f3615ef6494856ed5af25c0f",
+      "excel": "f337a44e88ecbe7557cfe707d7dfd897ac13e7d8f90f4689b89b83f5155d879e"
+    },
+    "settings_sha256": "a5e8858aa2c4e45bdf3d373ed51707328ba4ad595f094a983e17c6e6219cb873",
+    "raw_bag_capture": {
+      "field_names": [
+        "identificatie",
+        "rdf_seealso",
+        "bouwjaar",
+        "status",
+        "gebruiksdoel",
+        "oppervlakte_min",
+        "oppervlakte_max",
+        "aantal_verblijfsobjecten",
+        "fuuid"
+      ],
+      "count": 6032,
+      "requested_rectangles": [
+        "152805.85937500,406748.81250000 : 155892.73437500,409931.78125000"
+      ],
+      "source": "raw live PDOK WFS query responses, including requested neighbor buffers",
+      "sha256": "f01a57a1e67e975934f17eef27fe1ee572a671db2da7426474c7445368c45501"
+    },
+    "live_vs_replay": {
+      "points_gpkg": {
+        "equal": true,
+        "different_tables": [],
+        "tables": {
+          "04_ls_aansluitingen": 2763
+        },
+        "comparison": "every feature table: exact schema, row IDs, all attributes and geometry bytes"
+      },
+      "housing_gpkg": {
+        "equal": true,
+        "different_tables": [],
+        "tables": {
+          "03_woningtypen": {
+            "features": 5709,
+            "stable_key": "identificatie",
+            "internal_fids_and_order_equal": false
+          }
+        },
+        "comparison": "exact schema and every attribute/geometry keyed by BAG-identificatie; only generated FID/insertion order may differ"
+      },
+      "import_gpkg": {
+        "equal": true,
+        "different_tables": [],
+        "tables": {
+          "Station locatie": 36,
+          "e_lv_connection_cable": 4678,
+          "e_lv_distribution_box": 49,
+          "e_lv_map_cable": 1719,
+          "e_lv_map_cable_joint": 1361,
+          "e_lv_multistory_connection": 19,
+          "e_lv_protection_pipe": 369,
+          "e_lv_service_connection": 2763,
+          "e_mv_map_cable": 240,
+          "e_street_light_connection": 1283,
+          "g_service_connection": 2357,
+          "lvm_station_location": 36,
+          "planned_line_topography": 6031
+        },
+        "comparison": "every feature table: exact schema, row IDs, all attributes and geometry bytes"
+      }
+    },
+    "comparison": {
+      "points_gpkg": {
+        "equal": true,
+        "different_tables": [],
+        "tables": {
+          "04_ls_aansluitingen": 2763
+        },
+        "comparison": "every feature table: exact schema, row IDs, all attributes and geometry bytes"
+      },
+      "housing_gpkg": {
+        "equal": true,
+        "different_tables": [],
+        "tables": {
+          "03_woningtypen": {
+            "features": 5709,
+            "stable_key": "identificatie",
+            "internal_fids_and_order_equal": true
+          }
+        },
+        "comparison": "exact schema and every attribute/geometry keyed by BAG-identificatie; only generated FID/insertion order may differ"
+      },
+      "import_gpkg": {
+        "equal": true,
+        "different_tables": [],
+        "tables": {
+          "Station locatie": 36,
+          "e_lv_connection_cable": 4678,
+          "e_lv_distribution_box": 49,
+          "e_lv_map_cable": 1719,
+          "e_lv_map_cable_joint": 1361,
+          "e_lv_multistory_connection": 19,
+          "e_lv_protection_pipe": 369,
+          "e_lv_service_connection": 2763,
+          "e_mv_map_cable": 240,
+          "e_street_light_connection": 1283,
+          "g_service_connection": 2357,
+          "lvm_station_location": 36,
+          "planned_line_topography": 6031
+        },
+        "comparison": "every feature table: exact schema, row IDs, all attributes and geometry bytes"
+      }
+    },
+    "validation": {
+      "connections": 2763,
+      "positive_currents": 2763,
+      "sum_current_a": 26206.2,
+      "scope_layout_present": true
+    },
+    "original_files_checked": 70,
+    "original_files_unchanged": true,
+    "xml_excel_unchanged": true,
+    "same_settings_and_inputs_as_reference": true,
+    "product_code_unchanged_during_run": true,
+    "raw_bag_replay_unchanged": true
+  },
+  "excluded_performance_comparisons": [
+    {
+      "run": "baseline_profile_v2",
+      "reason": "Cold OSM cache and observational profiling; hotspot diagnosis only.",
+      "seconds": 624.79390132,
+      "osm_seconds": 330.106998801
+    },
+    {
+      "run": "warm_baseline",
+      "reason": "Filled four remaining missing OSM tiles (320 to 324); replaced by a repeat with unchanged cache.",
+      "seconds": 297.76786216200003
+    }
+  ],
+  "scope_limits": [
+    "Single full measured run for each variant after cache verification; candidate ran before the repeated baseline.",
+    "Three alternating standalone current runs per variant; report medians.",
+    "Same data and outputs; no claim of fewer stations, relaxed constraints or improved mathematical optimum.",
+    "Independent linework checks prove reachability, exclusivity and position on the network; Route_m is checked against the configured limit, not independently recomputed.",
+    "Live PDOK fetch/classification was observed on baseline once; the identical captured-source pair measures prepare without live network.",
+    "Native Linux QGIS with offscreen/Agg; no Windows/Citrix desktop timing claim."
+  ],
+  "raw_evidence_hashes": {
+    "warm_final_baseline/report.json": "dc61f0a3ca16782333a24cffabed62eead8516494e9cab84fd40aafa81f5be9a",
+    "warm_new/report.json": "9ec3bfeeb3d8f6982b2de9688998ec6e6d389ec120a5b669113837e59349eeab",
+    "full_comparison.json": "e7e52d59498aaa8278821ddcf19285260d2da1772f0ec93913ffec87196b2d47",
+    "clustering/comparison.json": "d4dbfbaaf14e867c23fe7de68ebebe517ce844e81c1aa47bd43fd9a90bfffa68",
+    "current/final_safe_bounds/comparison.json": "e887bb61625a664cb144e417342ef35d6008f49b8e3f90d9f8ea6ea91de2d99e",
+    "prepare_live/report.json": "b182da6e81a64d58ca543b322fce9ca5d5463196f2bbb027e38af51c71a5863a",
+    "prepare_cached_baseline/report.json": "eccf072064b566ce5685f662da66dcc3a9ac6e8141b2ea9f28a4eabab35d4287",
+    "prepare_cached_new/report.json": "d607416176251432d960d3de3ad2d8a505a19e44dca674e04084e182e0c8ce79",
+    "prepare_comparison.json": "cc48efb6b362f70257ecb402762ba246c6a5719d5d4a8afe1de9b162d1c78a3f"
+  }
+}
