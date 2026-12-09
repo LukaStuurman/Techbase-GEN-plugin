@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -12,8 +13,9 @@ def main():
     from qgis.core import QgsApplication, QgsProject
     from qgis.PyQt.QtCore import Qt, QVariant
     from qgis.PyQt.QtTest import QTest
+    from qgis.PyQt.QtWidgets import QPushButton
     from ls_netontwerp_wizard.cluster_paint_dialog import VisueleClusterEditorDialog
-    from ls_netontwerp_wizard.test_guided_cluster_editing import fixture, memory
+    from ls_netontwerp_wizard.test_guided_cluster_editing import fixture, memory, save
 
     faulthandler.dump_traceback_later(60, exit=True)
     app = QgsApplication([], False)
@@ -86,6 +88,55 @@ def main():
         assert editor.pre_cluster_combo.findText("H-02") >= 0
         assert editor.pre_cluster_combo.findText("H-01") < 0
         assert "2 van 2" in editor.pre_coverage_label.text()
+
+        # Fixing a missing/corrupt scope must immediately recover the preview,
+        # without reopening the editor or losing the user's current selection.
+        plan_file = Path(folder) / "plan.gpkg"
+        plan = memory("Plangebied", "Polygon", [],
+            [({}, "POLYGON((-1 -2,8 -2,8 2,-1 2,-1 -2))")])
+        save(plan, plan_file, "plangebied")
+        editor._host = SimpleNamespace(prepared_state={
+            "plan_gpkg": str(plan_file), "values": {"only_plan": True}})
+        guide.choose_action("new")
+        source.selectByIds(source_ids)
+        guide.refresh_preview()
+        assert guide.commit.isEnabled() and not guide.scope_error
+        assert len(guide.relevant_features(source, list(source.getFeatures()))) == 1
+        before = plan_file.stat()
+        held_file = Path(folder) / "plan-held.gpkg"
+        plan_file.rename(held_file)
+        guide.refresh_preview()
+        assert not guide.commit.isEnabled() and "ontbreekt" in guide.scope_error
+        assert guide._scope_ids is None
+
+        # A replacement may retain the file timestamp. The failed check must
+        # invalidate the former geometry membership, not only its error text.
+        wider = memory("Plangebied", "Polygon", [],
+            [({}, "POLYGON((-1 -2,12 -2,12 2,-1 2,-1 -2))")])
+        save(wider, plan_file, "plangebied")
+        os.utime(plan_file, ns=(before.st_atime_ns, before.st_mtime_ns))
+        guide.refresh_preview()
+        assert guide.commit.isEnabled() and not guide.scope_error
+        assert len(guide.relevant_features(source, list(source.getFeatures()))) == 2
+        assert set(source.selectedFeatureIds()) == set(source_ids)
+
+        valid_file = Path(folder) / "plan-valid.gpkg"
+        plan_file.rename(valid_file)
+        plan_file.write_text("Dit is geen vectorbestand", encoding="utf-8")
+        guide.refresh_preview()
+        assert not guide.commit.isEnabled() and "kan niet worden gelezen" in guide.scope_error
+        plan_file.unlink()
+        valid_file.rename(plan_file)
+        guide.refresh_preview()
+        assert guide.commit.isEnabled() and not guide.scope_error
+        plan_file.rename(valid_file)
+        guide.refresh_preview()
+        assert not guide.commit.isEnabled() and guide.scope_error
+        editor._host.prepared_state["values"]["only_plan"] = False
+        guide.refresh_preview()
+        assert guide.commit.isEnabled() and not guide.scope_error
+        assert set(source.selectedFeatureIds()) == set(source_ids)
+        del editor._host
         editor.refresh_layers("result")
         guide.choose_action("move")
 
@@ -96,6 +147,19 @@ def main():
         prepare_move()
         closed = []
         editor.finished.connect(lambda *_: closed.append(True))
+
+        # Return in a chosen target or another input confirms only that input;
+        # it must not bubble into the unrelated default Close/apply button.
+        button_clicks = []
+        for button in editor.findChildren(QPushButton):
+            button.clicked.connect(lambda _checked=False, b=button: button_clicks.append(b.text()))
+        for widget in (guide.target_combo, guide.cluster_combo):
+            widget.setFocus()
+            app.processEvents()
+            assert app.focusWidget() is widget
+            QTest.keyClick(app.focusWidget(), getattr(Qt, "Key", Qt).Key_Return)
+            assert editor.isVisible() and not closed and not button_clicks
+            assert points.selectedFeatureIds() == [4] and stations.selectedFeatureIds() == [2]
 
         def close_during_save():
             assert guide.busy and guide.cancel.isEnabled()
@@ -128,10 +192,14 @@ def main():
         guide.run_task(close_during_cancel)
         assert guide.failed and not guide.busy
         assert points.selectedFeatureIds() == [4]
-        assert editor.close() is True and not editor.isVisible()
+        close_button = next(button for button in editor.findChildren(QPushButton) if button.text() == "Sluiten")
+        close_button.setFocus()
+        app.processEvents()
+        QTest.keyClick(app.focusWidget(), getattr(Qt, "Key", Qt).Key_Return)
+        assert not editor.isVisible()
         assert closed == [True]
         QgsProject.instance().clear()
-    print("CLUSTER_EDITOR_INTERACTION_OK (zero hidden preparation scans, live preparation refresh, clear no-op/mixed selection, busy close/Escape/cancel/save)", flush=True)
+    print("CLUSTER_EDITOR_INTERACTION_OK (zero hidden preparation scans, live preparation refresh, recoverable missing/corrupt scope, clear no-op/mixed selection, input Return, busy close/Escape/cancel/save)", flush=True)
     os._exit(0)
 
 

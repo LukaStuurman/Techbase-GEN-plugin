@@ -1,11 +1,16 @@
 """Review-time clustering settings and persistent late plan-area snapshots."""
 import copy
+import filecmp
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
+import shutil
+import tempfile
 import uuid
 
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEvent, QTimer, Qt
 from qgis.PyQt.QtWidgets import (QBoxLayout, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog,
     QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
@@ -93,6 +98,138 @@ def _current_summary(source, field_name):
     return count, valid
 
 
+class _OptionsSaveGuard:
+    """Restore the previous settings if either the JSON or QGIS save fails.
+
+    Only this operation's new snapshots/layers are removed. Existing layers,
+    their edit buffers and unsaved project/layout changes stay in memory.
+    """
+
+    _properties = ("LSNetontwerp/plan_layer", "LSNetontwerp/workflow_layer")
+    _entries = ("state_file", "fase", "station_rules")
+
+    def __init__(self, state):
+        self.project = QgsProject.instance()
+        self.files = [Path(state["result_dir"]) / "ls_netontwerp_workflow.json"]
+        if self.project.fileName():
+            project_file = Path(self.project.fileName())
+            self.files.extend((project_file, Path(str(project_file) + "~")))
+        self.backups = {}
+        self.new_paths = []
+        self.new_layers = []
+        self.owned_layers = []
+
+    def __enter__(self):
+        self.dirty = self.project.isDirty()
+        self.entries = {key: self.project.readEntry("LSNetontwerp", key)
+                        for key in self._entries}
+        self.properties = {
+            layer.id(): {key: (key in layer.customPropertyKeys(), layer.customProperty(key))
+                         for key in self._properties}
+            for layer in self.project.mapLayers().values()
+        }
+        try:
+            for path in self.files:
+                if not path.exists():
+                    self.backups[path] = None
+                    continue
+                fd, name = tempfile.mkstemp(prefix=".ls_settings_backup_", suffix=path.suffix,
+                                            dir=path.parent)
+                os.close(fd)
+                backup = Path(name)
+                self.backups[path] = backup
+                shutil.copy2(path, backup)
+        except Exception:
+            self._cleanup_backups()
+            raise
+        return self
+
+    def _cleanup_backups(self):
+        for backup in self.backups.values():
+            if backup is not None:
+                try:
+                    backup.unlink(missing_ok=True)
+                except OSError:
+                    # A leftover private recovery copy must not turn a
+                    # successfully saved project into an apparent failure.
+                    pass
+
+    def __exit__(self, error_type, error, traceback):
+        if error is None:
+            self._cleanup_backups()
+            return False
+        failures = []
+        retained_paths = set()
+        for layer_id in self.new_layers:
+            try:
+                self.project.removeMapLayer(layer_id)
+                if self.project.mapLayer(layer_id) is not None:
+                    raise RuntimeError("De nieuwe laag kon niet uit het project worden verwijderd.")
+            except Exception as exc:
+                layer = self.project.mapLayer(layer_id)
+                if layer is not None:
+                    retained_paths.add(Path(layer.source().split("|", 1)[0]))
+                failures.append(f"nieuwe plangebiedlaag: {exc}")
+        # A writer/validation/style failure may precede addMapLayer. Close
+        # those still-owned providers before removing files, also on Windows.
+        for layer in self.owned_layers:
+            try:
+                if not sip.isdeleted(layer) and self.project.mapLayer(layer.id()) is None:
+                    sip.delete(layer)
+            except Exception as exc:
+                failures.append(f"tijdelijke plangebiedlaag: {exc}")
+        for layer_id, properties in self.properties.items():
+            layer = self.project.mapLayer(layer_id)
+            if layer is not None:
+                for key, (existed, value) in properties.items():
+                    try:
+                        if existed:
+                            layer.setCustomProperty(key, value)
+                        else:
+                            layer.removeCustomProperty(key)
+                    except Exception as exc:
+                        failures.append(f"laageigenschap {key}: {exc}")
+        for key, (value, existed) in self.entries.items():
+            try:
+                if existed:
+                    self.project.writeEntry("LSNetontwerp", key, value)
+                else:
+                    self.project.removeEntry("LSNetontwerp", key)
+            except Exception as exc:
+                failures.append(f"projectinstelling {key}: {exc}")
+        for path, backup in self.backups.items():
+            try:
+                if backup is None:
+                    path.unlink(missing_ok=True)
+                elif not path.exists() or not filecmp.cmp(backup, path, shallow=False):
+                    os.replace(backup, path)
+            except OSError as exc:
+                failures.append(f"{path}: {exc}")
+        for path in self.new_paths:
+            if path in retained_paths:
+                continue
+            for candidate in (path, Path(str(path) + "-wal"), Path(str(path) + "-shm"),
+                              Path(str(path) + "-journal")):
+                try:
+                    candidate.unlink(missing_ok=True)
+                except OSError as exc:
+                    failures.append(f"tijdelijk plangebied {candidate}: {exc}")
+        self.project.setDirty(True if failures else self.dirty)
+        if failures:
+            copies = ", ".join(str(path) for path in self.backups.values()
+                               if path is not None and path.exists())
+            raise RuntimeError(
+                "Opslaan is mislukt en kon niet volledig worden teruggedraaid. "
+                "Sluit het project nog niet. " + "; ".join(failures) +
+                (f". Herstelkopieën: {copies}" if copies else "") +
+                f". Oorspronkelijke fout: {error}") from error
+        self._cleanup_backups()
+        raise RuntimeError(
+            "De clusteringinstellingen zijn niet opgeslagen. De vorige instellingen "
+            "en het project zijn behouden. Controleer de schrijfrechten en vrije "
+            f"schijfruimte en probeer opnieuw. Details: {error}") from error
+
+
 def save_options(state, values, plan=None, selected_only=False):
     """Validate input and persist settings without duplicating an unchanged plan."""
     source = points_layer(state)
@@ -105,16 +242,9 @@ def save_options(state, values, plan=None, selected_only=False):
         raise ValueError("De voorkeursbenutting mag maximaal 100% zijn.")
     if int(values["manual_station_count"]) < 0:
         raise ValueError("Het aantal nieuwe stations mag niet negatief zijn.")
-    data = copy.deepcopy(state)
-    data["values"].update(values)
-    if plan is None:
-        data["plan_gpkg"] = ""
-        data.pop("plan_snapshot", None)
-        data["values"].update(plan="", only_plan=False)
-        for layer in QgsProject.instance().mapLayers().values():
-            if layer.customProperty("LSNetontwerp/plan_layer", False):
-                layer.setCustomProperty("LSNetontwerp/plan_layer", False)
-    else:
+    project = QgsProject.instance()
+    saved = None
+    if plan is not None:
         if not plan.isValid() or QgsWkbTypes.geometryType(plan.wkbType()) != QgsWkbTypes.PolygonGeometry:
             raise ValueError("Kies een geldig plangebied met vlakken.")
         if plan.isEditable():
@@ -128,11 +258,22 @@ def save_options(state, values, plan=None, selected_only=False):
                                  "of zet 'Alleen geselecteerde vlakken' uit.")
             raise ValueError("Het gekozen plangebied is leeg of bevat ongeldige geometrie. "
                              "Controleer en herstel de vlakken in QGIS.")
-        project = QgsProject.instance()
         digest = _plan_fingerprint(plan, features)
         saved = _reusable_plan(state, digest)
-        if saved is None:
-            path = Path(state["result_dir"]) / f"02_plangebied_{uuid.uuid4().hex[:8]}.gpkg"
+
+    data = copy.deepcopy(state)
+    data["values"].update(values)
+    with _OptionsSaveGuard(state) as guard:
+        if plan is None:
+            data["plan_gpkg"] = ""
+            data.pop("plan_snapshot", None)
+            data["values"].update(plan="", only_plan=False)
+        elif saved is None:
+            while True:
+                path = Path(state["result_dir"]) / f"02_plangebied_{uuid.uuid4().hex[:8]}.gpkg"
+                if not path.exists():
+                    break
+            guard.new_paths.append(path)
             options = QgsVectorFileWriter.SaveVectorOptions()
             options.driverName, options.layerName = "GPKG", "plangebied"
             options.onlySelectedFeatures = selected_only
@@ -142,6 +283,7 @@ def save_options(state, values, plan=None, selected_only=False):
                 raise ValueError(f"Het plangebied kon niet worden opgeslagen: {result[1]}")
             uri = WorkflowRunner._layer(path, "plangebied")
             saved = QgsVectorLayer(uri, "Plangebied", "ogr")
+            guard.owned_layers.append(saved)
             if not saved.isValid() or not saved.featureCount():
                 raise ValueError("Het opgeslagen plangebied is leeg of onleesbaar.")
             data["plan_snapshot"] = {
@@ -153,15 +295,17 @@ def save_options(state, values, plan=None, selected_only=False):
         for layer in project.mapLayers().values():
             if layer.customProperty("LSNetontwerp/plan_layer", False):
                 layer.setCustomProperty("LSNetontwerp/plan_layer", False)
-        saved.setCustomProperty("LSNetontwerp/plan_layer", True)
-        saved.setCustomProperty("LSNetontwerp/workflow_layer", True)
-        if project.mapLayer(saved.id()) is None:
-            WorkflowRunner._style_plan_area(saved)
-            project.addMapLayer(saved)
-        data["plan_gpkg"] = str(path)
-        data["values"]["plan"] = str(path)
-    data["status"] = "ontwerpstroom_controleren"
-    return WorkflowRunner._write_state(data)
+        if saved is not None:
+            saved.setCustomProperty("LSNetontwerp/plan_layer", True)
+            saved.setCustomProperty("LSNetontwerp/workflow_layer", True)
+            if project.mapLayer(saved.id()) is None:
+                WorkflowRunner._style_plan_area(saved)
+                guard.new_layers.append(saved.id())
+                project.addMapLayer(saved)
+            data["plan_gpkg"] = str(path)
+            data["values"]["plan"] = str(path)
+        data["status"] = "ontwerpstroom_controleren"
+        return WorkflowRunner._write_state(data)
 
 
 
@@ -492,7 +636,11 @@ class ClusteringOptionsDialog(QDialog):
                 preserve_existing_directions=self.preserve_existing.isChecked(),
                 manual_station_count=self.count.value(),
                 node_trenches=self.node.isChecked(), use_flat_cabinets=self.flat.isChecked(), write_shapefiles=self.shapes.isChecked())
-            plan = QgsProject.instance().mapLayer(self.plan_combo.currentData())
+            plan_id = self.plan_combo.currentData()
+            plan = QgsProject.instance().mapLayer(plan_id)
+            if plan_id and plan is None:
+                raise ValueError("Het gekozen plangebied staat niet meer in het QGIS-project. "
+                                 "Laad de laag opnieuw of kies een ander plangebied.")
             self.host.prepared_state = save_options(self.host.prepared_state, values, plan, self.selected_only.isChecked())
             for key in CLUSTER_KEYS:
                 widget = self.host.widgets.get(key)

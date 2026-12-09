@@ -332,6 +332,9 @@ class ClusterEditingGuide:
 
     def relevant_features(self, layer, features):
         """Use the same saved plan and 5 cm boundary tolerance as clustering."""
+        # A failed check is recoverable: the file may have been relinked or
+        # repaired, or scope filtering may have been turned off meanwhile.
+        self.scope_error = ""
         host = getattr(self.editor, "_host", None)
         state = getattr(host, "prepared_state", None) or {}
         if self.editor.mode != "prepare" or not state.get("plan_gpkg") or not state.get("values", {}).get("only_plan"):
@@ -339,6 +342,7 @@ class ClusterEditingGuide:
         from pathlib import Path
         path = Path(state["plan_gpkg"])
         if not path.exists():
+            self.invalidate_scope()
             self.scope_error = "Het gekoppelde plangebied ontbreekt. Koppel het opnieuw bij de clusteringinstellingen."
             return []
         key = (layer.id(), layer.featureCount(), str(path), path.stat().st_mtime_ns)
@@ -347,6 +351,7 @@ class ClusterEditingGuide:
             from shapely.ops import unary_union
             plan = QgsVectorLayer(str(path) + "|layername=plangebied", "Plan voor indeling", "ogr")
             if not plan.isValid():
+                self.invalidate_scope()
                 self.scope_error = "Het gekoppelde plangebied kan niet worden gelezen."
                 return []
             rd = QgsCoordinateReferenceSystem("EPSG:28992")

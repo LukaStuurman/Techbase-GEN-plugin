@@ -1,4 +1,5 @@
 """Late plan snapshots, configurable algorithm parameters and BAG boundary routes."""
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -104,6 +105,14 @@ def main():
         plan.startEditing()
         assert not dialog.save() and "bewerkingen" in dialog.status.text()
         plan.rollBack()
+        # A layer removed while the dialog is open is not an explicit choice
+        # of "Geen plangebied"; preserve the saved scope and settings.
+        previous_state = deepcopy(host.prepared_state)
+        state_file = Path(previous_state["state_file"])
+        previous_json = state_file.read_bytes()
+        project.removeMapLayer(plan.id())
+        assert not dialog.save() and "niet meer in het QGIS-project" in dialog.status.text()
+        assert host.prepared_state == previous_state and state_file.read_bytes() == previous_json
         # Capture the real staged workflow parameters without replacing its
         # configuration handling or touching a real user's input files.
         captured = {}
@@ -158,7 +167,7 @@ def main():
         dialog.close()
         fake.close()
         project.clear()
-    print("CLUSTERING_OPTIONS_TEST_OK (late selected plan, CRS, saved settings, Advanced edits, actual algorithm parameters, repeat runs, boundary tolerance, courtyard routing)", flush=True)
+    print("CLUSTERING_OPTIONS_TEST_OK (late selected plan, removed-plan preservation, CRS, saved settings, Advanced edits, actual algorithm parameters, repeat runs, boundary tolerance, courtyard routing)", flush=True)
     # Native Qt objects remain referenced by this integration fixture; avoid
     # a second teardown after all project/layer assertions have completed.
     os._exit(0)

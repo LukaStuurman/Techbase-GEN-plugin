@@ -3,6 +3,9 @@
 This runs the real plugin WorkflowRunner, including normal optimizations,
 validation, layouts and exports. It never opens the supplied original project.
 Run old and new plugin roots in separate fresh processes with identical options.
+``--offline-background`` disables the online tile mosaic for a repeatable local
+comparison. It leaves all calculations, vector drawing, layouts and exports
+intact and records this limitation explicitly in the report.
 """
 from __future__ import annotations
 
@@ -13,6 +16,7 @@ import json
 import os
 from pathlib import Path
 import pickle
+import runpy
 import shutil
 import sqlite3
 import sys
@@ -20,6 +24,57 @@ import tempfile
 import time
 import traceback
 from threading import RLock
+
+
+def install_offline_network_guard(audit_file):
+    """Prevent Python and QGIS HTTP requests, including native XYZ rendering.
+
+    The guard is used only by the explicit local integration mode. Attempts
+    are recorded without URLs, coordinates or project data. The ordinary
+    calculations and QGIS project worker are not replaced.
+    """
+    import socket
+    from qgis.PyQt.QtCore import QUrl
+    from qgis.core import QgsNetworkAccessManager
+
+    audit_file = Path(audit_file)
+    audit_file.write_text("", encoding="utf-8")
+
+    def record(kind):
+        with audit_file.open("a", encoding="utf-8") as stream:
+            stream.write(kind + "\n")
+
+    def preprocess(request):
+        if request.url().scheme().casefold() not in ("", "file", "data", "qrc", "about"):
+            record("qgis_external_request_blocked")
+            request.setUrl(QUrl())
+
+    def audit(event, arguments):
+        if event == "socket.getaddrinfo":
+            record("python_dns_request_blocked")
+            raise PermissionError("Online requests are disabled in this integration test")
+        if event == "socket.connect" and arguments[0].family in (socket.AF_INET, socket.AF_INET6):
+            record("python_external_connection_blocked")
+            raise PermissionError("Online requests are disabled in this integration test")
+
+    processor = QgsNetworkAccessManager.setRequestPreprocessor(preprocess)
+    sys.addaudithook(audit)
+    return processor
+
+
+def offline_project_worker():
+    """Run the unmodified project worker with outbound requests disabled."""
+    arguments = sys.argv[2:]
+    if arguments[0] == "-u":
+        arguments = arguments[1:]
+    script, output = arguments[:2]
+    assert Path(script).name == "qgis_project_runner.py"
+    # Register the static request preprocessor before the real worker creates
+    # its own QgsApplication. An existing application would invalidate the
+    # worker's isolation check, even in this separate Python process.
+    install_offline_network_guard(Path(output) / "offline_worker_network.log")
+    sys.argv = arguments
+    runpy.run_path(script, run_name="__main__")
 
 
 def sha256(path):
@@ -363,6 +418,8 @@ def main():
     parser.add_argument("--observe-functions", action="store_true")
     parser.add_argument("--compare-output", type=Path)
     parser.add_argument("--compare-map", type=Path)
+    parser.add_argument("--offline-background", action="store_true",
+                        help="Do not request online map tiles; compare the local vector maps only")
     args = parser.parse_args()
     args.plugin_root, args.source_state, args.output = [p.resolve() for p in
         (args.plugin_root, args.source_state, args.output)]
@@ -376,10 +433,13 @@ def main():
     from ls_netontwerp_wizard.plugin import WorkflowRunner
     from ls_netontwerp_wizard.test_den_dungen_scope_integration import configure_environment_network
     from ls_netontwerp_wizard import automatic_clustering_optimization
-    configure_environment_network()
+    if not args.offline_background:
+        configure_environment_network()
     original_root = Path(json.loads(args.source_state.read_text())["result_dir"]).resolve()
     before = original_hashes(original_root)
     state = copy_prepared_state(args.source_state, args.output)
+    if args.offline_background:
+        install_offline_network_guard(args.output / "offline_main_network.log")
     cache_before = osm_cache_signature()
     code_before = product_code_hashes(args.plugin_root)
     timing = Timings(args.output, args.capture_solver)
@@ -389,11 +449,27 @@ def main():
     runner = WorkflowRunner(state["values"], timing.progress)
     runner._initialize_work_project(args.output)
     original_algorithm = runner._algorithm
+    offline_background_calls = []
     def observed_algorithm(key):
         algorithm = original_algorithm(key)
-        if key == "clustering" and observe:
+        if key == "clustering" and (observe or args.offline_background):
             loader = algorithm._load_engine
-            algorithm._load_engine = lambda: timing.instrument_engine(loader())
+            def observed_engine():
+                engine = loader()
+                if args.offline_background:
+                    def local_map_only(*_args, **_kwargs):
+                        offline_background_calls.append(True)
+                        engine.log("Lokale integratietest: online kaartachtergrond uitgeschakeld.")
+                        return None
+                    engine.osm_tile_background = local_map_only
+                return timing.instrument_engine(engine) if observe else engine
+            algorithm._load_engine = observed_engine
+            if args.offline_background:
+                original_command = algorithm._qgis_python_command
+                algorithm._qgis_python_command = lambda: [
+                    *original_command(), "-u", str(Path(__file__).resolve()), "--offline-worker"
+                ]
+        if key == "clustering" and observe:
             timing.wrap(algorithm, "_write_clean_source", key="processing.input_snapshots")
             timing.wrap(algorithm, "_create_qgis_project_with_retries", key="processing.project_exports")
         return algorithm
@@ -401,6 +477,7 @@ def main():
     report = {"plugin_root": str(args.plugin_root), "qgis": Qgis.QGIS_VERSION,
               "source_state": str(args.source_state), "threads": state["values"].get("cpu_threads"),
               "input_mode": "copied prepared inputs and cached BAG; default new work Scope",
+              "online_map_background": not args.offline_background,
               "observational_timers": observe, "settings": state["values"],
               "osm_cache_before": cache_before, "product_code_hashes": code_before}
     exit_code = 1
@@ -409,6 +486,8 @@ def main():
         result = runner.cluster(state)
         report["elapsed_seconds"] = time.perf_counter() - started
         report["result"] = result
+        if args.offline_background:
+            assert offline_background_calls, "The requested local map background was not used"
         report["validation"] = validate_result(result, state)
         report["network_validation"] = independent_network_validation(result["geopackage"])
         if args.compare_output:
@@ -438,6 +517,17 @@ def main():
         if failures:
             report["audit_failures"], report["status"], exit_code = failures, "failed", 1
         report["progress_callback_calls"] = timing.progress_calls
+        report["offline_background_calls"] = len(offline_background_calls)
+        if args.offline_background:
+            reports = list(args.output.rglob("offline_*_network.log"))
+            report["offline_network_guards"] = {
+                str(path.relative_to(args.output)): path.read_text().splitlines() for path in reports
+            }
+            report["external_network_requests_prevented"] = sum(
+                len(lines) for lines in report["offline_network_guards"].values())
+            if not any(path.name == "offline_worker_network.log" for path in reports):
+                report["status"], exit_code = "failed", 1
+                report.setdefault("audit_failures", []).append("Offline worker guard was not installed")
         timing.save(force=True)
         (args.output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(json.dumps({k: v for k, v in report.items() if k not in ("settings", "product_code_hashes")}, ensure_ascii=False), flush=True)
@@ -448,4 +538,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["--offline-worker"]:
+        offline_project_worker()
+    else:
+        main()

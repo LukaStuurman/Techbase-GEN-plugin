@@ -1,0 +1,1325 @@
+{
+  "release": "1.33.15",
+  "base_release": "1.33.14",
+  "base_commit": "b3075d8a2314d52323f3f5204f8e0424cf96294e",
+  "validation_date_europe_amsterdam": "2026-12-09",
+  "status": "native_final_integration_passed_offline",
+  "runtime": {
+    "qgis": "3.40.6-Bratislava",
+    "python": "3.13.5 (main, Aug 10 2026, 12:06:59) [GCC 14.2.0]",
+    "qt_platform": "offscreen",
+    "matplotlib_backend": "Agg",
+    "thread_budget": 4
+  },
+  "fixture": {
+    "name": "Den Dungen",
+    "connections": 2763,
+    "stations": 63,
+    "sum_current_a": 26206.2,
+    "prepared_input_hashes": {
+      "import_gpkg": {
+        "file": "01_gen_import.gpkg",
+        "sha256": "93894bfdcbd704b39f310702a218d5bd4453fda9aee5b1fb77f578c04ae800b2"
+      },
+      "housing_gpkg": {
+        "file": "03_woningtypen.gpkg",
+        "sha256": "42e0e221e101003157170da7a829cf79589d5c25999e1355c9f9318333b86793"
+      },
+      "points_gpkg": {
+        "file": "04_ls_aansluitingen.gpkg",
+        "sha256": "dcb5898f66390f0514cf249ab7a774f7c63b57ec395e95cc3041261de119ced1"
+      },
+      "plan_gpkg": {
+        "file": "generated_test_scope.gpkg",
+        "sha256": "7294ab2e9f832e3c43e7fa3f57cd34b73cfa23b528ce64ca12840678ca843307"
+      }
+    },
+    "repository_test_file_sha256": {
+      "Den Dungen.xlsx": "f337a44e88ecbe7557cfe707d7dfd897ac13e7d8f90f4689b89b83f5155d879e",
+      "Den Dungen.xml.zip": "6b1123dd7d1fc9a898820044a74566b259f0db0487458898144c17c69c0ca020"
+    },
+    "source_result_file_count": 70,
+    "original_qgz_never_opened": true,
+    "fresh_independent_copies_for_every_full_run": true,
+    "live_bag_fetch": false
+  },
+  "protocol": {
+    "full_timing_scope": "WorkflowRunner.cluster including normal calculations, vector map rendering, layouts, QGZ/PDF/PNG exports; prepared XML/Excel/BAG inputs; no online background. Independent post-run checks excluded.",
+    "sequence": [
+      "baseline_local2",
+      "candidate_final",
+      "candidate_repeat"
+    ],
+    "no_concurrent_heavy_tests_during_timing_runs": true,
+    "identical_settings_audit": {
+      "identical_except_copied_paths": [
+        "output",
+        "plan",
+        "neighborhood"
+      ],
+      "normalized_sha256": "f54e55b3de1dc652b32f7e2a872e86c68c938b4364a7db75930e954311f5dd87",
+      "key_settings": {
+        "cpu_threads": 4,
+        "max_route": 850,
+        "new_station_kva": 630,
+        "target_utilization": 90,
+        "only_plan": false,
+        "node_trenches": true,
+        "node_tolerance": 1,
+        "automatic_stations": true,
+        "preserve_existing_directions": null,
+        "field_design_current": "Hoogste Trafo",
+        "allow_external_routes": false
+      }
+    },
+    "full_candidate_runs_match_all_final_product_hashes": true,
+    "final_scenario_runs_match_all_final_product_hashes": true,
+    "product_python_files_checked": 77,
+    "online_background_disabled_in_harness_only": true,
+    "main_and_qgis_project_worker_outbound_network_guards": true,
+    "final_full_external_request_attempts": 0,
+    "final_main_functional_external_request_attempts": 0,
+    "performance_claim_scope": "This fixture and runtime, with identical local background conditions; one full baseline, two final full candidates, three solver runs per version. No live-OSM or universal performance claim."
+  },
+  "full_cluster_runs": [
+    {
+      "name": "baseline_local2",
+      "version": "1.33.14",
+      "raw_report": "baseline_local2/report.json",
+      "raw_report_sha256": "c2cb928fb9b04d712dd99bc6bba5db0d5f6e30d89292af7c3f273910983b452e",
+      "status": "passed",
+      "elapsed_seconds": 59.23059947699994,
+      "component_seconds": {
+        "solver": 26.061318500000084,
+        "map_render": 13.972096011999952,
+        "qgis_project_export": 1.8395889669999406,
+        "input_snapshots": 0.8628311090000125
+      },
+      "timing_report_sha256": "0762df0948a0579593b6b64657bce95faa298f73cb0b1bc0207dbbf9cba8cd00",
+      "presentation_complete": true,
+      "outputs": [
+        "GeoPackage",
+        "QGZ",
+        "PDF",
+        "PNG",
+        "QPT"
+      ],
+      "validation": {
+        "connections": 2763,
+        "stations": 63,
+        "sum_current_a": 26206.2,
+        "max_route_m": 783.2503132183176,
+        "max_utilization_percent": 99.77400000000003,
+        "unique_source_ids": true,
+        "capacity_limits_passed": true,
+        "source_ids_currents_assets_and_geometry_preserved": true,
+        "route_limits_passed": true,
+        "all_vector_layers_valid": true,
+        "layouts": [
+          "Clustering overzicht",
+          "Scope"
+        ]
+      },
+      "independent_network_validation": {
+        "connections_checked": 2763,
+        "unreachable": [],
+        "shared_route_m": 0,
+        "route_outside_network_m": 0,
+        "method": "independent graphs from stored route vertices; station anchors and original snap distances"
+      },
+      "feature_tables_exact": null,
+      "map_pixels_exact": null,
+      "compared_to": null,
+      "original_files_checked": 70,
+      "original_files_unchanged": true,
+      "product_code_unchanged_during_run": true,
+      "product_hashes_match_declared_version": true,
+      "offline_network_guards": {
+        "offline_main_network.log": [],
+        "05_clustering/offline_worker_network.log": []
+      },
+      "external_network_requests_prevented": 0,
+      "offline_background_calls": 1,
+      "unused_osm_cache_before": {
+        "tiles": 40,
+        "content_signature": "08ecb6a4ea4ce5e5d3de64fba30eccac84e95d7b80d6d02098afc525fb7f11ee"
+      },
+      "unused_osm_cache_after": {
+        "tiles": 40,
+        "content_signature": "08ecb6a4ea4ce5e5d3de64fba30eccac84e95d7b80d6d02098afc525fb7f11ee"
+      }
+    },
+    {
+      "name": "candidate_final",
+      "version": "1.33.15",
+      "raw_report": "candidate_final/report.json",
+      "raw_report_sha256": "c11017b3474e0f4702a765885c547e95b584fc5ad92fe5d16f10f681d6e58fd5",
+      "status": "passed",
+      "elapsed_seconds": 52.79649095100012,
+      "component_seconds": {
+        "solver": 19.93423762400016,
+        "map_render": 13.866981230999954,
+        "qgis_project_export": 1.983092655000064,
+        "input_snapshots": 0.8448211300001276
+      },
+      "timing_report_sha256": "6b2f023b1c13fced8cdc021f14ae1f46755b43cd6366cd189c2fa3405d3ee63a",
+      "presentation_complete": true,
+      "outputs": [
+        "GeoPackage",
+        "QGZ",
+        "PDF",
+        "PNG",
+        "QPT"
+      ],
+      "validation": {
+        "connections": 2763,
+        "stations": 63,
+        "sum_current_a": 26206.2,
+        "max_route_m": 783.2503132183176,
+        "max_utilization_percent": 99.77400000000003,
+        "unique_source_ids": true,
+        "capacity_limits_passed": true,
+        "source_ids_currents_assets_and_geometry_preserved": true,
+        "route_limits_passed": true,
+        "all_vector_layers_valid": true,
+        "layouts": [
+          "Clustering overzicht",
+          "Scope"
+        ]
+      },
+      "independent_network_validation": {
+        "connections_checked": 2763,
+        "unreachable": [],
+        "shared_route_m": 0,
+        "route_outside_network_m": 0,
+        "method": "independent graphs from stored route vertices; station anchors and original snap distances"
+      },
+      "feature_tables_exact": true,
+      "map_pixels_exact": true,
+      "compared_to": "baseline_local2",
+      "original_files_checked": 70,
+      "original_files_unchanged": true,
+      "product_code_unchanged_during_run": true,
+      "product_hashes_match_declared_version": true,
+      "offline_network_guards": {
+        "offline_main_network.log": [],
+        "05_clustering/offline_worker_network.log": []
+      },
+      "external_network_requests_prevented": 0,
+      "offline_background_calls": 1,
+      "unused_osm_cache_before": {
+        "tiles": 40,
+        "content_signature": "08ecb6a4ea4ce5e5d3de64fba30eccac84e95d7b80d6d02098afc525fb7f11ee"
+      },
+      "unused_osm_cache_after": {
+        "tiles": 40,
+        "content_signature": "08ecb6a4ea4ce5e5d3de64fba30eccac84e95d7b80d6d02098afc525fb7f11ee"
+      }
+    },
+    {
+      "name": "candidate_repeat",
+      "version": "1.33.15",
+      "raw_report": "candidate_repeat/report.json",
+      "raw_report_sha256": "2d8761079d5355fdbd6144ab4b8cd032af00cf5bdee038380def14ad79a96148",
+      "status": "passed",
+      "elapsed_seconds": 54.17366241200011,
+      "component_seconds": {
+        "solver": 19.709535222000113,
+        "map_render": 14.326208902999952,
+        "qgis_project_export": 1.9049400230001083,
+        "input_snapshots": 0.8839539990001413
+      },
+      "timing_report_sha256": "6e1f8ffd8befe162f1607844132c6da01f3b145509195ab84d4e07f38166b83d",
+      "presentation_complete": true,
+      "outputs": [
+        "GeoPackage",
+        "QGZ",
+        "PDF",
+        "PNG",
+        "QPT"
+      ],
+      "validation": {
+        "connections": 2763,
+        "stations": 63,
+        "sum_current_a": 26206.2,
+        "max_route_m": 783.2503132183176,
+        "max_utilization_percent": 99.77400000000003,
+        "unique_source_ids": true,
+        "capacity_limits_passed": true,
+        "source_ids_currents_assets_and_geometry_preserved": true,
+        "route_limits_passed": true,
+        "all_vector_layers_valid": true,
+        "layouts": [
+          "Clustering overzicht",
+          "Scope"
+        ]
+      },
+      "independent_network_validation": {
+        "connections_checked": 2763,
+        "unreachable": [],
+        "shared_route_m": 0,
+        "route_outside_network_m": 0,
+        "method": "independent graphs from stored route vertices; station anchors and original snap distances"
+      },
+      "feature_tables_exact": true,
+      "map_pixels_exact": true,
+      "compared_to": "candidate_final",
+      "original_files_checked": 70,
+      "original_files_unchanged": true,
+      "product_code_unchanged_during_run": true,
+      "product_hashes_match_declared_version": true,
+      "offline_network_guards": {
+        "offline_main_network.log": [],
+        "05_clustering/offline_worker_network.log": []
+      },
+      "external_network_requests_prevented": 0,
+      "offline_background_calls": 1,
+      "unused_osm_cache_before": {
+        "tiles": 40,
+        "content_signature": "08ecb6a4ea4ce5e5d3de64fba30eccac84e95d7b80d6d02098afc525fb7f11ee"
+      },
+      "unused_osm_cache_after": {
+        "tiles": 40,
+        "content_signature": "08ecb6a4ea4ce5e5d3de64fba30eccac84e95d7b80d6d02098afc525fb7f11ee"
+      }
+    }
+  ],
+  "full_cluster_comparison": {
+    "baseline_seconds": 59.23059947699994,
+    "candidate_seconds": [
+      52.79649095100012,
+      54.17366241200011
+    ],
+    "candidate_mean_seconds": 53.48507668150012,
+    "mean_reduction_percent": 9.700261091787343,
+    "all_feature_tables_equal": true,
+    "feature_tables": {
+      "aangevulde_aansluitkabels": 1,
+      "aansluitingen_geclusterd": 2763,
+      "bag_panden_appartementen": 11,
+      "cluster_kabelroutes": 63,
+      "clustergebieden": 63,
+      "flatkasten": 19,
+      "inpandige_appartementssleuven": 127,
+      "interne_netkoppelingen": 148,
+      "originele_aansluitkabels": 4678,
+      "originele_ls_kabels": 1721,
+      "plangebied": 1,
+      "sleuven_genood": 12275,
+      "stationomtrekken": 31,
+      "stations_ontwerp": 63,
+      "verdeelkasten": 48
+    },
+    "all_map_pixels_equal": true,
+    "map": {
+      "size": [
+        8823,
+        6583
+      ],
+      "dpi": [
+        599.9988,
+        599.9988
+      ],
+      "rgba_pixel_sha256": "7db0832e4e0105e6055daa77617bea9b644a0281d7f927f59238bfcb1d68c3ef"
+    }
+  },
+  "isolated_solver_comparison": {
+    "scope": "Pure native numerical solver replay; no maps or network. Identical real Den Dungen capture, new Python process and empty in-memory distance cache for every run. Exclusive CPU slot; timings do not include profiling, QGIS layout rendering, file loading or exports.",
+    "raw_report": "performance/solver_comparison.json",
+    "input_sha256": "7788e3014e520f7eeaceab40dfcb39971389209ffbab4ab30a1c9aec023afe53",
+    "thread_budget": 4,
+    "units": 2763,
+    "graph_nodes": 49084,
+    "chosen_candidates": 32,
+    "baseline_seconds": [
+      25.115828387000022,
+      25.123617015000036,
+      25.58751430999996
+    ],
+    "candidate_seconds": [
+      19.925414142000022,
+      20.172961172999976,
+      20.409933338000087
+    ],
+    "execution_order": [
+      "baseline_a1",
+      "candidate_b1",
+      "candidate_b2",
+      "baseline_a2",
+      "baseline_a3",
+      "candidate_b3"
+    ],
+    "baseline_median_seconds": 25.123617015000036,
+    "candidate_median_seconds": 20.172961172999976,
+    "median_reduction_percent": 19.70518750960212,
+    "all_six_arrays_exact_in_every_run": true,
+    "compared_arrays": [
+      "assignment",
+      "min_utilization",
+      "node_ownership",
+      "selected_candidates",
+      "unit_distances",
+      "candidate_nodes_after"
+    ],
+    "all_messages_exact_in_every_run": true,
+    "baseline_optimizer_sha256": "3789d91b8845e5cec614e95de2b3cea566ee85f74c759fd549e1b10f8b9fcb4d",
+    "candidate_optimizer_sha256": "98c94a6a52667bcfb2273b6f9a3b07b2dfec39d837398ece20da6d5822d0a3af",
+    "tests": {
+      "tests_run": 15,
+      "status": "passed",
+      "log": "solver_tests.log"
+    },
+    "golden_case_path_coverage": {
+      "normalization_ties": {
+        "normalization_branches": 398,
+        "incremental_branches": 6
+      },
+      "fractional_duplicate_roots": {
+        "normalization_branches": 0,
+        "incremental_branches": 26
+      },
+      "route_boundary": {
+        "normalization_branches": 0,
+        "incremental_branches": 0
+      },
+      "infeasible_indivisible": {
+        "normalization_branches": 100,
+        "incremental_branches": 147
+      }
+    }
+  },
+  "save_recovery": {
+    "baseline": {
+      "raw_report": "save_baseline_final/report.json",
+      "raw_report_sha256": "7a4a61673dccb3131b4f7aff45e536f9764c4860ca25316976866bdd93d476be",
+      "status": "passed",
+      "seconds": 0.7378544360001342,
+      "original_files_checked": 70,
+      "original_files_unchanged": true,
+      "product_code_unchanged_during_run": true,
+      "product_hashes_match_declared_version": true,
+      "blocked_network_requests": [],
+      "result": {
+        "status": "baseline_defect_reproduced",
+        "cases": [
+          {
+            "failure": "json_replace",
+            "failure_message": "PermissionError: Integratietest: workflow-JSON kan niet worden vervangen",
+            "checks_after_failure": {
+              "previous_json_bytes_preserved": true,
+              "previous_qgz_bytes_preserved": true,
+              "input_state_object_preserved": true,
+              "project_entries_preserved": true,
+              "project_layers_and_flags_preserved": false,
+              "layer_tree_order_preserved": false,
+              "no_new_or_changed_scope_snapshot": false,
+              "copied_input_files_preserved": true
+            },
+            "failed_guarantees": [
+              "project_layers_and_flags_preserved",
+              "layer_tree_order_preserved",
+              "no_new_or_changed_scope_snapshot"
+            ],
+            "retry_seconds": 0.034835224000062226,
+            "retry_succeeded": true,
+            "changed_scope_and_setting_survive_reopen": true,
+            "reopened_scope_reuses_snapshot": true,
+            "connections": 2763
+          },
+          {
+            "failure": "qgz_write",
+            "failure_message": "QgsProcessingException: Het QGIS-project kon niet worden opgeslagen.",
+            "checks_after_failure": {
+              "previous_json_bytes_preserved": false,
+              "previous_qgz_bytes_preserved": true,
+              "input_state_object_preserved": true,
+              "project_entries_preserved": true,
+              "project_layers_and_flags_preserved": false,
+              "layer_tree_order_preserved": false,
+              "no_new_or_changed_scope_snapshot": false,
+              "copied_input_files_preserved": true
+            },
+            "failed_guarantees": [
+              "previous_json_bytes_preserved",
+              "project_layers_and_flags_preserved",
+              "layer_tree_order_preserved",
+              "no_new_or_changed_scope_snapshot"
+            ],
+            "retry_seconds": 0.0333582349999233,
+            "retry_succeeded": true,
+            "changed_scope_and_setting_survive_reopen": true,
+            "reopened_scope_reuses_snapshot": true,
+            "connections": 2763
+          }
+        ],
+        "faults_use_copied_inputs_only": true,
+        "changed_scope_translation_m": [
+          2,
+          0
+        ],
+        "changed_max_route_m": 25
+      }
+    },
+    "candidate": {
+      "raw_report": "save_final/report.json",
+      "raw_report_sha256": "592cd5999038cf8683cbb0e40b1dc64102d2542896c1b1bce514a3df7a9a7859",
+      "status": "passed",
+      "seconds": 0.6165744369998265,
+      "original_files_checked": 70,
+      "original_files_unchanged": true,
+      "product_code_unchanged_during_run": true,
+      "product_hashes_match_declared_version": true,
+      "blocked_network_requests": [],
+      "result": {
+        "status": "passed",
+        "cases": [
+          {
+            "failure": "json_replace",
+            "failure_message": "RuntimeError: De clusteringinstellingen zijn niet opgeslagen. De vorige instellingen en het project zijn behouden. Controleer de schrijfrechten en vrije schijfruimte en probeer opnieuw. Details: Integratietest: workflow-JSON kan niet worden vervangen",
+            "checks_after_failure": {
+              "previous_json_bytes_preserved": true,
+              "previous_qgz_bytes_preserved": true,
+              "input_state_object_preserved": true,
+              "project_entries_preserved": true,
+              "project_layers_and_flags_preserved": true,
+              "layer_tree_order_preserved": true,
+              "no_new_or_changed_scope_snapshot": true,
+              "copied_input_files_preserved": true
+            },
+            "failed_guarantees": [],
+            "retry_seconds": 0.03343479800014393,
+            "retry_succeeded": true,
+            "changed_scope_and_setting_survive_reopen": true,
+            "reopened_scope_reuses_snapshot": true,
+            "connections": 2763
+          },
+          {
+            "failure": "qgz_write",
+            "failure_message": "RuntimeError: De clusteringinstellingen zijn niet opgeslagen. De vorige instellingen en het project zijn behouden. Controleer de schrijfrechten en vrije schijfruimte en probeer opnieuw. Details: Het QGIS-project kon niet worden opgeslagen.",
+            "checks_after_failure": {
+              "previous_json_bytes_preserved": true,
+              "previous_qgz_bytes_preserved": true,
+              "input_state_object_preserved": true,
+              "project_entries_preserved": true,
+              "project_layers_and_flags_preserved": true,
+              "layer_tree_order_preserved": true,
+              "no_new_or_changed_scope_snapshot": true,
+              "copied_input_files_preserved": true
+            },
+            "failed_guarantees": [],
+            "retry_seconds": 0.03119792999996207,
+            "retry_succeeded": true,
+            "changed_scope_and_setting_survive_reopen": true,
+            "reopened_scope_reuses_snapshot": true,
+            "connections": 2763
+          }
+        ],
+        "faults_use_copied_inputs_only": true,
+        "changed_scope_translation_m": [
+          2,
+          0
+        ],
+        "changed_max_route_m": 25
+      }
+    }
+  },
+  "plan_snapshot_reuse": {
+    "raw_report": "plans_final/report.json",
+    "raw_report_sha256": "67167196070b250bb862a847174b34c438c00555c7ca07062a6b256a257e0959",
+    "status": "passed",
+    "seconds": 0.6720778390001669,
+    "original_files_checked": 70,
+    "original_files_unchanged": true,
+    "product_code_unchanged_during_run": true,
+    "product_hashes_match_declared_version": true,
+    "blocked_network_requests": [],
+    "result": {
+      "status": "passed",
+      "identical_saves": 10,
+      "distinct_snapshot_paths": 1,
+      "created_geopackages": 1,
+      "project_layer_growth": 1,
+      "save_seconds": [
+        0.12265048199992634,
+        0.02857372099992972,
+        0.026589264999984152,
+        0.026056995000089955,
+        0.026652320000039254,
+        0.027746829000079742,
+        0.027141995999954815,
+        0.027320641999949657,
+        0.028165916000034485,
+        0.026340185999970345
+      ],
+      "project_reopened": true,
+      "source_change_refreshes_snapshot": true,
+      "old_snapshot_preserved": true
+    }
+  },
+  "current_table_repeats": {
+    "raw_report": "currents_final/report.json",
+    "raw_report_sha256": "bd7adec0ce49eae00d6444d11665324754bf64fea1f4635af474eb4ad11e329c",
+    "status": "passed",
+    "seconds": 2.5898355340000307,
+    "original_files_checked": 70,
+    "original_files_unchanged": true,
+    "product_code_unchanged_during_run": true,
+    "product_hashes_match_declared_version": true,
+    "blocked_network_requests": [],
+    "result": {
+      "status": "passed",
+      "runs": [
+        {
+          "run": 1,
+          "framework": "2.0",
+          "changed_household_rate": false,
+          "seconds": 0.6577202959999795,
+          "connections": 2763,
+          "sum_current_a": 26206.2
+        },
+        {
+          "run": 2,
+          "framework": "2.0",
+          "changed_household_rate": true,
+          "seconds": 0.6688795830000345,
+          "connections": 2763,
+          "sum_current_a": 26223.2
+        },
+        {
+          "run": 3,
+          "framework": "2.0",
+          "changed_household_rate": false,
+          "seconds": 0.6042216149999149,
+          "connections": 2763,
+          "sum_current_a": 26206.2
+        }
+      ],
+      "changed_current_connections": 17,
+      "setting_change": {
+        "table": "k20_household",
+        "row": [
+          "1",
+          "vrijstaand"
+        ],
+        "column": "trafo",
+        "from_a": 9.5,
+        "to_a": 10.5
+      },
+      "reverted_settings_restore_exact_features": true,
+      "same_algorithm_instance": true,
+      "live_bag_fetch": false
+    }
+  },
+  "real_editor_recovery": {
+    "raw_report": "editor_final/report.json",
+    "raw_report_sha256": "a2b4f681e8d1135a941cf07b47aa27a1974c6a51f63c506786a6923b1f63256e",
+    "status": "passed",
+    "seconds": 31.91918704600016,
+    "original_files_checked": 70,
+    "original_files_unchanged": true,
+    "product_code_unchanged_during_run": true,
+    "product_hashes_match_declared_version": true,
+    "blocked_network_requests": [],
+    "result": {
+      "status": "passed",
+      "real_capacity_failure_seconds": 5.606676926999853,
+      "initial_blocked_selection": [
+        463,
+        778
+      ],
+      "initial_target": "044.521",
+      "actual_diagnostics": {
+        "auto_reroute": true,
+        "routing_attempts": 1,
+        "rerouted_clusters": [
+          "044.521",
+          "N-10"
+        ],
+        "issues": [
+          {
+            "code": "station_capacity",
+            "rule": "De ontwerpstroom past binnen de stationcapaciteit.",
+            "message": "044.521 krijgt 585.6 A bij een stationcapaciteit van 579.7 A.",
+            "remedy": "Kies een station met voldoende vrije capaciteit, verplaats minder aansluitingen of pas een werkelijk voorziene stationscapaciteit aan. Je kunt deze overschrijding ook bewust als afwijking vastleggen.",
+            "override_check": "station_capacity",
+            "can_override": true,
+            "reported_connections_count": 76,
+            "location_and_geometry_present": true
+          }
+        ]
+      },
+      "target_search_immediately_clears_previous_exception": true,
+      "status_no_longer_refers_to_removed_rule_details": true,
+      "typing_preserves_source_selection": true,
+      "search_commit_does_not_dispatch": true,
+      "stale_exception_does_not_dispatch": true,
+      "return_keeps_editor_open": true,
+      "same_editor_valid_move_seconds": 8.941064930000039,
+      "actual_processing_calls": 2,
+      "valid_move_does_not_inherit_exceptions": true,
+      "invariants": {
+        "connections": 2763,
+        "stations": 63,
+        "load_a": 26206.199999999997,
+        "changed_ids": [
+          1228
+        ],
+        "changed_routes": [
+          "N-20",
+          "N-23"
+        ],
+        "maximum_route_m": 783.2503132183176,
+        "points_on_connected_changed_routes": 197,
+        "moved_connection_distance_to_route_m": [
+          0
+        ],
+        "off_network_lengths_m": {
+          "N-20": 0,
+          "N-23": 0
+        },
+        "overlap_lengths_m": {}
+      },
+      "original_result_files_unchanged": true,
+      "captures": [
+        "/workspace/scratch/297d0fa074e3/validation_refinement/editor_final/editor_recovery/change_target_after_capacity_failure/capacity_failure_before_search.png",
+        "/workspace/scratch/297d0fa074e3/validation_refinement/editor_final/editor_recovery/change_target_after_capacity_failure/capacity_rule_details.png",
+        "/workspace/scratch/297d0fa074e3/validation_refinement/editor_final/editor_recovery/change_target_after_capacity_failure/target_search_after_failure.png"
+      ]
+    }
+  },
+  "repeated_edits_same_open_project": {
+    "raw_report": "edits_final/report.json",
+    "raw_report_sha256": "a88326bff396cf3b2c55f13876967aa88cb367f473fafad01efad1316265bbca",
+    "status": "passed",
+    "seconds": 73.17730234999999,
+    "original_files_checked": 70,
+    "original_files_unchanged": true,
+    "product_code_unchanged_during_run": true,
+    "product_hashes_match_declared_version": true,
+    "blocked_network_requests": [],
+    "result": {
+      "status": "passed",
+      "same_open_project_cycles": 3,
+      "cycles": [
+        {
+          "cycle": 1,
+          "apply_seconds": 10.932139352999911,
+          "undo_seconds": 0.7223774239998875,
+          "invariants": {
+            "connections": 2763,
+            "stations": 63,
+            "load_a": 26206.199999999997,
+            "changed_ids": [
+              1228
+            ],
+            "changed_routes": [
+              "N-20",
+              "N-23"
+            ],
+            "maximum_route_m": 783.2503132183176,
+            "points_on_connected_changed_routes": 197,
+            "moved_connection_distance_to_route_m": [
+              0
+            ],
+            "off_network_lengths_m": {
+              "N-20": 0,
+              "N-23": 0
+            },
+            "overlap_lengths_m": {}
+          },
+          "undo_exact": true
+        },
+        {
+          "cycle": 2,
+          "apply_seconds": 9.21543297900007,
+          "undo_seconds": 0.7525966580001295,
+          "invariants": {
+            "connections": 2763,
+            "stations": 63,
+            "load_a": 26206.199999999997,
+            "changed_ids": [
+              1228
+            ],
+            "changed_routes": [
+              "N-20",
+              "N-23"
+            ],
+            "maximum_route_m": 783.2503132183176,
+            "points_on_connected_changed_routes": 197,
+            "moved_connection_distance_to_route_m": [
+              0
+            ],
+            "off_network_lengths_m": {
+              "N-20": 0,
+              "N-23": 0
+            },
+            "overlap_lengths_m": {}
+          },
+          "undo_exact": true
+        },
+        {
+          "cycle": 3,
+          "apply_seconds": 9.594365093000079,
+          "undo_seconds": 0.7065936450001118,
+          "invariants": {
+            "connections": 2763,
+            "stations": 63,
+            "load_a": 26206.199999999997,
+            "changed_ids": [
+              1228
+            ],
+            "changed_routes": [
+              "N-20",
+              "N-23"
+            ],
+            "maximum_route_m": 783.2503132183176,
+            "points_on_connected_changed_routes": 197,
+            "moved_connection_distance_to_route_m": [
+              0
+            ],
+            "off_network_lengths_m": {
+              "N-20": 0,
+              "N-23": 0
+            },
+            "overlap_lengths_m": {}
+          },
+          "undo_exact": true
+        }
+      ],
+      "original_result_files_unchanged": true
+    }
+  },
+  "native_ui_regressions": {
+    "fixture": "Small native Qt/QGIS fixtures; separate from Den Dungen real-data integration",
+    "baseline_behavior": {
+      "typed_target": "S1",
+      "target_searching": true,
+      "selected_station_ids": [
+        2
+      ],
+      "commit_enabled": false,
+      "old_failure_available": true,
+      "old_override_visible": true,
+      "old_target_override_dispatches": 1,
+      "initial_scope_ids": [
+        1
+      ],
+      "missing_scope_blocked": true,
+      "repaired_scope_ids": [
+        1
+      ],
+      "repaired_scope_error": "Het gekoppelde plangebied ontbreekt. Koppel het opnieuw bij de clusteringinstellingen.",
+      "repaired_scope_commit_enabled": false,
+      "repaired_scope_preview": "Het gekoppelde plangebied ontbreekt. Koppel het opnieuw bij de clusteringinstellingen."
+    },
+    "candidate_behavior": {
+      "typed_target": "S1",
+      "target_searching": true,
+      "selected_station_ids": [
+        2
+      ],
+      "commit_enabled": false,
+      "old_failure_available": false,
+      "old_override_visible": false,
+      "old_target_override_dispatches": 0,
+      "initial_scope_ids": [
+        1
+      ],
+      "missing_scope_blocked": true,
+      "repaired_scope_ids": [
+        1
+      ],
+      "repaired_scope_error": "",
+      "repaired_scope_commit_enabled": true,
+      "repaired_scope_preview": "<b>Nieuw cluster H-02</b><br>1 aansluitingen, ontwerpstroom 10.0 A, station 630 kVA.<br>Belasting na wijziging: 10.0 / 913.0 A (vrij 903.0 A).<br>Routes worden gecontroleerd wanneer je de volledige handmatige clustering uitvoert."
+    },
+    "return_baseline": [
+      {
+        "label": "line",
+        "before": {
+          "text": "S2",
+          "searching": true,
+          "points": [
+            4
+          ],
+          "stations": [],
+          "popup": true,
+          "focus": "QComboBox",
+          "active_popup": "QListView"
+        },
+        "after": {
+          "text": "S2",
+          "searching": true,
+          "points": [
+            4
+          ],
+          "stations": [],
+          "enabled": false,
+          "visible": false
+        },
+        "clicks": [
+          "Sluiten"
+        ],
+        "warnings": 0
+      },
+      {
+        "label": "window",
+        "before": {
+          "text": "S2",
+          "searching": true,
+          "points": [
+            4
+          ],
+          "stations": [],
+          "popup": true,
+          "focus": "QComboBox",
+          "active_popup": "QListView"
+        },
+        "after": {
+          "text": "S2",
+          "searching": true,
+          "points": [
+            4
+          ],
+          "stations": [],
+          "enabled": false,
+          "visible": true
+        },
+        "clicks": [],
+        "warnings": 0
+      },
+      {
+        "label": "popup",
+        "before": {
+          "text": "S2",
+          "searching": true,
+          "points": [
+            4
+          ],
+          "stations": [],
+          "popup": true,
+          "focus": "QComboBox",
+          "active_popup": "QListView"
+        },
+        "after": {
+          "text": "S2",
+          "searching": true,
+          "points": [
+            4
+          ],
+          "stations": [],
+          "enabled": false,
+          "visible": true
+        },
+        "clicks": [],
+        "warnings": 0
+      },
+      {
+        "label": "confirmed",
+        "before": {
+          "text": "S2 - vrij 35.0 A",
+          "searching": false,
+          "points": [
+            4
+          ],
+          "stations": [
+            2
+          ],
+          "popup": false,
+          "focus": "QComboBox",
+          "active_popup": "NoneType"
+        },
+        "after": {
+          "text": "S2 - vrij 35.0 A",
+          "searching": false,
+          "points": [
+            4
+          ],
+          "stations": [
+            2
+          ],
+          "enabled": true,
+          "visible": false
+        },
+        "clicks": [
+          "Sluiten"
+        ],
+        "warnings": 0
+      }
+    ],
+    "return_candidate": [
+      {
+        "label": "line",
+        "before": {
+          "text": "S2",
+          "searching": true,
+          "points": [
+            4
+          ],
+          "stations": [],
+          "popup": true,
+          "focus": "QComboBox",
+          "active_popup": "QListView"
+        },
+        "after": {
+          "text": "S2",
+          "searching": true,
+          "points": [
+            4
+          ],
+          "stations": [],
+          "enabled": false,
+          "visible": true
+        },
+        "clicks": [],
+        "warnings": 0
+      },
+      {
+        "label": "window",
+        "before": {
+          "text": "S2",
+          "searching": true,
+          "points": [
+            4
+          ],
+          "stations": [],
+          "popup": true,
+          "focus": "QComboBox",
+          "active_popup": "QListView"
+        },
+        "after": {
+          "text": "S2",
+          "searching": true,
+          "points": [
+            4
+          ],
+          "stations": [],
+          "enabled": false,
+          "visible": true
+        },
+        "clicks": [],
+        "warnings": 0
+      },
+      {
+        "label": "popup",
+        "before": {
+          "text": "S2",
+          "searching": true,
+          "points": [
+            4
+          ],
+          "stations": [],
+          "popup": true,
+          "focus": "QComboBox",
+          "active_popup": "QListView"
+        },
+        "after": {
+          "text": "S2",
+          "searching": true,
+          "points": [
+            4
+          ],
+          "stations": [],
+          "enabled": false,
+          "visible": true
+        },
+        "clicks": [],
+        "warnings": 0
+      },
+      {
+        "label": "confirmed",
+        "before": {
+          "text": "S2 - vrij 35.0 A",
+          "searching": false,
+          "points": [
+            4
+          ],
+          "stations": [
+            2
+          ],
+          "popup": false,
+          "focus": "QComboBox",
+          "active_popup": "NoneType"
+        },
+        "after": {
+          "text": "S2 - vrij 35.0 A",
+          "searching": false,
+          "points": [
+            4
+          ],
+          "stations": [
+            2
+          ],
+          "enabled": true,
+          "visible": true
+        },
+        "clicks": [],
+        "warnings": 0
+      }
+    ],
+    "final_status_regression": {
+      "status": "passed",
+      "log": "test_cluster_feedback_status_offline.log",
+      "network_audit_log": "test_cluster_feedback_status_offline_network.log",
+      "network_attempts": 0,
+      "real_data_reconfirmed_in": "editor_final/report.json",
+      "screenshots_visually_inspected": true
+    }
+  },
+  "other_native_regressions": {
+    "options_recovery": {
+      "status": "passed",
+      "tests": 9,
+      "log": "options_recovery.log",
+      "covered": [
+        "JSON replace failure",
+        "QGZ write failure and partial replacement",
+        "first save failure",
+        "pending edits and retry",
+        "partial scope export cleanup",
+        "closing unregistered provider",
+        "best-effort property restoration",
+        "failed rollback keeps recovery copy"
+      ]
+    },
+    "plan_snapshot_reuse": {
+      "status": "passed",
+      "tests": 7,
+      "reported_by": "root"
+    },
+    "settings_dialog": {
+      "status": "passed",
+      "log": "test_clustering_options_offline.log",
+      "network_audit_log": "test_clustering_options_offline_network.log",
+      "network_attempts": 0
+    }
+  },
+  "excluded_diagnostic_runs": [
+    {
+      "runs": [
+        "baseline_diagnostic"
+      ],
+      "reason": "Cold online OSM attempt terminated by automatic approval review because tile coordinates derived from private project data were sent to the unverified tile.openstreetmap.org destination without explicit authorization. Not retried through another route. Local solver capture completed before the block; this run is excluded from all full-workflow performance claims."
+    },
+    {
+      "runs": [
+        "baseline_local"
+      ],
+      "reason": "Offline test-wrapper setup error: it created QgsApplication before the real isolated QGIS worker. Calculations and static maps completed, but the worker correctly refused the pre-existing app. Fixed in the harness; baseline_local2 is the accepted baseline."
+    },
+    {
+      "runs": [
+        "candidate_editor_recovery"
+      ],
+      "reason": "Harness passed a float to a native integer QSpinBox before executing the scenario."
+    },
+    {
+      "runs": [
+        "candidate_editor_recovery2",
+        "candidate_editor_recovery3"
+      ],
+      "reason": "Standalone harness had not loaded the normal QGIS Processing plugin, so real registry dispatch was unavailable. Corrected initialization; no product defect."
+    },
+    {
+      "runs": [
+        "candidate_local",
+        "candidate_editor_recovery4",
+        "candidate_save_recovery",
+        "baseline_save_recovery"
+      ],
+      "reason": "Earlier successful/reproduction results superseded by final runs after the last visible status-message fix, or by the final identical harness protocol. Not used for final performance or final-product claims."
+    }
+  ],
+  "final_report_paths": {
+    "baseline_local2": "baseline_local2/report.json",
+    "candidate_final": "candidate_final/report.json",
+    "candidate_repeat": "candidate_repeat/report.json",
+    "save_baseline_final": "save_baseline_final/report.json",
+    "save_final": "save_final/report.json",
+    "plans_final": "plans_final/report.json",
+    "currents_final": "currents_final/report.json",
+    "editor_final": "editor_final/report.json",
+    "edits_final": "edits_final/report.json"
+  },
+  "candidate_product_sha256": {
+    "ls_netontwerp_wizard/__init__.py": "b71f5db47ce5bc2cab48428d4f89f29a49514df5ea55b8324b6018a016ab93af",
+    "ls_netontwerp_wizard/algorithms/GEN XML naar alles in QGIS 45 Relatie-ID.py": "dc9176346bcd9015f9a919aacfc221ff6d6f73e129179e71a825c5f534cb5ce7",
+    "ls_netontwerp_wizard/algorithms/Ontwersptroom TRAFO, KABEL & OPWEK voor XML KADER 2026 V5.py": "366784c5419ce546f71830a7b66ea3aeca9c7ca7c4e42280a9a5e5da2668380c",
+    "ls_netontwerp_wizard/algorithms/TypeWoning classificatie met overige panden 6.py": "9e16ec57f8ce7c54ae7695cba9e57d8f0781e34c41ef0108d2a97b07f8b0876a",
+    "ls_netontwerp_wizard/algorithms/__init__.py": "8abc5b49ca3fc20d7c436d11a10b23b0dbccec78608bcf6acb389bc1853af542",
+    "ls_netontwerp_wizard/algorithms/clustergebied_grens.py": "a8722a332c58d9e678aaabe08509f794f585f0553edfb2e2a962160b8ab29e17",
+    "ls_netontwerp_wizard/algorithms/clustergebieden_vereenvoudigen_tool.py": "908e8f3c1e60297f8c0316622e8d8a406e7c179b0fdeb74b288118d5f37b0b8b",
+    "ls_netontwerp_wizard/algorithms/clustergebieden_vertex_optimalisatie.py": "11fad79638561465bceb24b7736ead5088c438115dc46120bd0b5149a0523638",
+    "ls_netontwerp_wizard/algorithms/handmatige_cluster_correctie_tool.py": "4491d42473aca45f8600ab00779fc084ae4d025554f09fd30163a22bc84d372e",
+    "ls_netontwerp_wizard/algorithms/hoogste_waarden_selectie_tool.py": "815aa8334d40493245fdbe4452472e54dc87a8c562d4223e7974fac67f9ab10a",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/batch_correction_runner.py": "332bbde7cb6bde03ffaf9a2dd3ce7ffdc38441bf8bcc49278726f3dfce56c599",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/handmatige_correctie_runner.py": "985c28b71a33576ff1d828f09fdf43ebe5d5617ce6d9974d76e4428596fe06ae",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/layout_style_utils.py": "f528b12dc1d3359121388204a5fb2b15ad39da9b41b15e90d1cb243ad76f7f40",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/maak_clustering_engine.py": "4ead0d1d7272707070c1b554587e94bff51dcf7b472bcd0cb7ca3c75ae259dc2",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/manual_rerouting.py": "c449af47dff2ee49df5f5a7e220b30198c26fa4db9c1980b7416a8c3f4ec1402",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/netwerk_onderhoud_runner.py": "61716b9b1d9edf4c54db48313bbb2b68ce4ac7024b51fd5e9d32c5fb9c2e2b35",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/network_noding.py": "e0d218e270f93d05feead5c6f0f3eadbc2ff37de2e81b8190e0c77ff2cb5ea78",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/qgis_project_runner.py": "b54460b5ddcc882c80800046a60ae1485114450052451ec1fb5782c7b2ce4381",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/scope_layout.py": "06eb05d755af82b3dce90df9aebdfbf399a7646dc9b476e0c58b21043ae458ce",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_tool.py": "7ddf2d1347ab9a3552129ee61d9def9f9880815f6c1bd7a3f88f103280c0be67",
+    "ls_netontwerp_wizard/algorithms/sleuf_route_tool.py": "80e7e666bde78718634f0b67bda439fa3d16d77fc2b6b6fa98b7b0123cdd6d87",
+    "ls_netontwerp_wizard/algorithms/stations_selectie_tool.py": "27ac253a3cb51a50d7eabf632beeff3cd72a0307cf63ff5094b2c7bdaa40bec9",
+    "ls_netontwerp_wizard/algorithms/woningtype_selectie_herberekenen_tool.py": "76620de9b868f63b5527dae0ae84bf0f3e9673f682816d5ad08a6d0c46a62ad8",
+    "ls_netontwerp_wizard/automatic_clustering_optimization.py": "98c94a6a52667bcfb2273b6f9a3b07b2dfec39d837398ece20da6d5822d0a3af",
+    "ls_netontwerp_wizard/bag_current_rules.py": "408ad05e1851b9a7a6a99d54614145f23d91d9db1e7da806149db13a848746e4",
+    "ls_netontwerp_wizard/bag_download.py": "6a35ec4b1d8851ff22f8c59795145c777ca781f7fc9853116eba2d4afd9748a8",
+    "ls_netontwerp_wizard/batch_editing.py": "15f814f66da47842579ada5de87b94a7ed19856b26ef9535aa1584a7b18b1657",
+    "ls_netontwerp_wizard/cluster_editing_feedback.py": "a091628a0ed855642ceaa59e8bb3eef1211a95de68b4d497440c46fbcc320fc4",
+    "ls_netontwerp_wizard/cluster_editing_guide.py": "f47d966041a82b2270640506fab05a73d8c363bbbf49d937bb873d3bc349a6fb",
+    "ls_netontwerp_wizard/cluster_management.py": "e0d129f73846fc4f6bfd0f8b1874a7a2bb229add401dd3586c5d025a1299e7f1",
+    "ls_netontwerp_wizard/cluster_paint_dialog.py": "ead52315fd99b8bfe4606d2b42a8939b1eca1fa8dad50d6ef41f0d08ddd3f531",
+    "ls_netontwerp_wizard/clustering_diagnostics.py": "2786d58111e44c3fce54a8af1971770c91300020cbe15d44edbae8a3ea2ebdb4",
+    "ls_netontwerp_wizard/clustering_options.py": "4e1e79dbcb91926e35e04536e19c565875c3e51875d06c07a68970dda6913647",
+    "ls_netontwerp_wizard/connection_sources.py": "ebebad3dc98d1d71ad443bb6e3dc72336b674d353c50c76d53d678cba62192c8",
+    "ls_netontwerp_wizard/connection_sources_page.py": "86136bc2674b0731ebf68047dff3f0065e7e19cc6e3ed8f9f542d701f2df7203",
+    "ls_netontwerp_wizard/current_edit_metadata.py": "b17b68260973001a9321f0ab373fe6c39d10294110063b380290618648180f46",
+    "ls_netontwerp_wizard/current_inputs.py": "3feb86f6c0cd3032f5095eee90b3f13d2f3e96ee32a6a583cd45bfcc7a8b3273",
+    "ls_netontwerp_wizard/current_presets.py": "95a04e36f7ef4b5f2d24473efc2b4b66b0829a88ff23caa4ddc90c2e228203a2",
+    "ls_netontwerp_wizard/current_spatial_lookup.py": "96cc25d394ee2944a8c2a29f7adaa9c0e2c38e582f919961042706e7fd728982",
+    "ls_netontwerp_wizard/dashboard_dialog.py": "e5d6a6d451f377d654c874bc4457faca0d88cf4f7e96069af10c7f9b5c9599c8",
+    "ls_netontwerp_wizard/dashboard_warning_dialog.py": "3cb9b09ae1f6453ca5ec6aab905130853f3bbcc68771b439acef717e93375725",
+    "ls_netontwerp_wizard/design_rate_profiles.py": "afacdf93ec1f0c7b74469a7d2c990eff9cb4dc65e99adb8c165f30a10ae30fb9",
+    "ls_netontwerp_wizard/dialog.py": "9ceea5823f55eb5dabbb87e69967741f8467b787ac89856d396323b53f99884a",
+    "ls_netontwerp_wizard/existing_group_trace.py": "17cdca5685fa709a87c83105cd4cab36ffb8b30068a61772fec361a3033fa8a5",
+    "ls_netontwerp_wizard/existing_locked_clustering.py": "6439b659a6ebe95191908de408af43cd6d36629a3185b1e4c8b8dcd26db9dcee",
+    "ls_netontwerp_wizard/existing_residual_circuits.py": "200de799b0e5b381eddd18563f2992abad6e828da177f7b170fb46d0dabe664a",
+    "ls_netontwerp_wizard/existing_station_retention.py": "4be7479b88b9aca197ca688f8654fb00f326e0340c5a885df40f4e17ff214b70",
+    "ls_netontwerp_wizard/generate_existing_station_control.py": "2f2541ddf962e483f5c1642f26e98d3fd966437d0235dd41dc4e25e65a63baa5",
+    "ls_netontwerp_wizard/historical_terminals.py": "9c38c473fd21380ac828e6fcd0635cfa493011965210f040c77bab1654f52e3d",
+    "ls_netontwerp_wizard/kader_20.py": "6893dd22afe4072dddc6b77ba1c7d548cd8cb5402ef607d78e86dcaad2b27c9f",
+    "ls_netontwerp_wizard/layout_repairs.py": "d23908c348d7b1d784ebc2b320fd6322c53d39cd573fa7377bfedeb45dc3a732",
+    "ls_netontwerp_wizard/lovion_panel.py": "3ec2a20a444df500150dd958142e26f9b0013dd8df597c2b90186abbc809ed17",
+    "ls_netontwerp_wizard/lovion_session.py": "4c87f1e642acdd54f725640b582c907ea0b8cdc05330101905faeecdca17feda",
+    "ls_netontwerp_wizard/manual_newbuild.py": "165b9e26fd6dc431fed3ae14246d2ba22ad02fc8a74d8903f7921465d3c3160f",
+    "ls_netontwerp_wizard/network_repair.py": "85081ed59f54566e6b80999738669df9426654d27c20c661ae3207d455359bbc",
+    "ls_netontwerp_wizard/new_feeder_validation.py": "0e92c92fb2cfdce68ada772acda0ca434cd65e7a073c6ae7444b682d158b6d49",
+    "ls_netontwerp_wizard/plan_area_drawing.py": "a8941376d97081366cbb722eec501c52193b423d61e1b054399615eb31550be5",
+    "ls_netontwerp_wizard/planned_direction_design.py": "71006c52d0fde1e74fcae0c238a6c4da5d357e8ad01be4fc012dd5d855e8e272",
+    "ls_netontwerp_wizard/planned_feeder_network.py": "1b1d40efa4ce369e2f9fab069a40f60cb5614aaf7fe16ced814409adc1bf1578",
+    "ls_netontwerp_wizard/plugin.py": "208adf11ce37d06ccd2871411515d2342fd7c88cc054a70828329983a9f817af",
+    "ls_netontwerp_wizard/project_presentation.py": "4d7920ee89a25f6c852d9adb3a04e96e2966a5ae8c70f44f9811378a2604b2ec",
+    "ls_netontwerp_wizard/provider.py": "40cb3d1eeb8aad610c6323c3134df113f19c73402c8b2e2069ff9cad8ea57254",
+    "ls_netontwerp_wizard/repeated_correction_fix.py": "64db26a3671a94ba8e167f9217308e1f326c5ef9f22d2e21eb8ad765f0c6b927",
+    "ls_netontwerp_wizard/retention_schema.py": "f8f1ac30fea7315d40cb006c85b43295620fc2e2c8285a573523aa30dfd055e8",
+    "ls_netontwerp_wizard/reuse_first_routing.py": "b9e10560f6665455ef17156e1097893306b70f798245d76375dec382910810fe",
+    "ls_netontwerp_wizard/review_retention.py": "152266f90e1225e05f5505e6c6ab0b29182fa2c663002611b173fcbfcf59e617",
+    "ls_netontwerp_wizard/schema_dxf.py": "63650eabaac28bbc1c19d5a37aa7e9f9ed3fb73e5bc3d6a53d9f287b169e0a75",
+    "ls_netontwerp_wizard/schema_linking.py": "96959f74f7026e60bb2c4f348e8e00c5c70e671d410fe53e5ba64f732f18e4b4",
+    "ls_netontwerp_wizard/scope_contrast_colors.py": "83c4ce8531849921edbf9042bbf04dfc1eefdd061d0b1ccf1f499408d82bc96e",
+    "ls_netontwerp_wizard/scope_layout_page.py": "3cc22fa4c084504072490e7f718db7d88396f15543f3cb52e74a92cbac83bd1f",
+    "ls_netontwerp_wizard/station_name_csv.py": "abb286861f14bafbc128c785ebbff6ba861a639ea9305a4297031abb06ee778e",
+    "ls_netontwerp_wizard/station_policy.py": "93a34f659e090d0563d70018b7bd42a0e7020c3271bb4159025bd6bb1287603c",
+    "ls_netontwerp_wizard/station_symbology.py": "760aa51039d6e5d37b573f8900046189894e52be550e7ba86efbe932aa7fcfe0",
+    "ls_netontwerp_wizard/themed_dialog.py": "cb5eeff6df53b9dbd86d687c5268ee1df145a6fa6edaf6d56c85b098180ec66a",
+    "ls_netontwerp_wizard/ui_theme.py": "34bedd0ccdf8ad6616ed501874707f84d35c46ab585ada02320c6ff23727c8ea",
+    "ls_netontwerp_wizard/workflow.py": "33b3a5207002d3b5335d67bc29ecefde56cfbfa78ac3063bb240eb71f419f7a3",
+    "ls_netontwerp_wizard/zero_current_page.py": "3584372edb69358b494b4772c1687915f43b8adc33b682f6626989dea0ad61cb"
+  },
+  "baseline_product_sha256": {
+    "ls_netontwerp_wizard/__init__.py": "b71f5db47ce5bc2cab48428d4f89f29a49514df5ea55b8324b6018a016ab93af",
+    "ls_netontwerp_wizard/algorithms/GEN XML naar alles in QGIS 45 Relatie-ID.py": "dc9176346bcd9015f9a919aacfc221ff6d6f73e129179e71a825c5f534cb5ce7",
+    "ls_netontwerp_wizard/algorithms/Ontwersptroom TRAFO, KABEL & OPWEK voor XML KADER 2026 V5.py": "366784c5419ce546f71830a7b66ea3aeca9c7ca7c4e42280a9a5e5da2668380c",
+    "ls_netontwerp_wizard/algorithms/TypeWoning classificatie met overige panden 6.py": "9e16ec57f8ce7c54ae7695cba9e57d8f0781e34c41ef0108d2a97b07f8b0876a",
+    "ls_netontwerp_wizard/algorithms/__init__.py": "8abc5b49ca3fc20d7c436d11a10b23b0dbccec78608bcf6acb389bc1853af542",
+    "ls_netontwerp_wizard/algorithms/clustergebied_grens.py": "a8722a332c58d9e678aaabe08509f794f585f0553edfb2e2a962160b8ab29e17",
+    "ls_netontwerp_wizard/algorithms/clustergebieden_vereenvoudigen_tool.py": "908e8f3c1e60297f8c0316622e8d8a406e7c179b0fdeb74b288118d5f37b0b8b",
+    "ls_netontwerp_wizard/algorithms/clustergebieden_vertex_optimalisatie.py": "11fad79638561465bceb24b7736ead5088c438115dc46120bd0b5149a0523638",
+    "ls_netontwerp_wizard/algorithms/handmatige_cluster_correctie_tool.py": "4491d42473aca45f8600ab00779fc084ae4d025554f09fd30163a22bc84d372e",
+    "ls_netontwerp_wizard/algorithms/hoogste_waarden_selectie_tool.py": "815aa8334d40493245fdbe4452472e54dc87a8c562d4223e7974fac67f9ab10a",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/batch_correction_runner.py": "332bbde7cb6bde03ffaf9a2dd3ce7ffdc38441bf8bcc49278726f3dfce56c599",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/handmatige_correctie_runner.py": "985c28b71a33576ff1d828f09fdf43ebe5d5617ce6d9974d76e4428596fe06ae",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/layout_style_utils.py": "f528b12dc1d3359121388204a5fb2b15ad39da9b41b15e90d1cb243ad76f7f40",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/maak_clustering_engine.py": "4ead0d1d7272707070c1b554587e94bff51dcf7b472bcd0cb7ca3c75ae259dc2",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/manual_rerouting.py": "c449af47dff2ee49df5f5a7e220b30198c26fa4db9c1980b7416a8c3f4ec1402",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/netwerk_onderhoud_runner.py": "61716b9b1d9edf4c54db48313bbb2b68ce4ac7024b51fd5e9d32c5fb9c2e2b35",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/network_noding.py": "e0d218e270f93d05feead5c6f0f3eadbc2ff37de2e81b8190e0c77ff2cb5ea78",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/qgis_project_runner.py": "b54460b5ddcc882c80800046a60ae1485114450052451ec1fb5782c7b2ce4381",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_lib/scope_layout.py": "06eb05d755af82b3dce90df9aebdfbf399a7646dc9b476e0c58b21043ae458ce",
+    "ls_netontwerp_wizard/algorithms/laagspanning_clustering_tool.py": "7ddf2d1347ab9a3552129ee61d9def9f9880815f6c1bd7a3f88f103280c0be67",
+    "ls_netontwerp_wizard/algorithms/sleuf_route_tool.py": "80e7e666bde78718634f0b67bda439fa3d16d77fc2b6b6fa98b7b0123cdd6d87",
+    "ls_netontwerp_wizard/algorithms/stations_selectie_tool.py": "27ac253a3cb51a50d7eabf632beeff3cd72a0307cf63ff5094b2c7bdaa40bec9",
+    "ls_netontwerp_wizard/algorithms/woningtype_selectie_herberekenen_tool.py": "76620de9b868f63b5527dae0ae84bf0f3e9673f682816d5ad08a6d0c46a62ad8",
+    "ls_netontwerp_wizard/automatic_clustering_optimization.py": "3789d91b8845e5cec614e95de2b3cea566ee85f74c759fd549e1b10f8b9fcb4d",
+    "ls_netontwerp_wizard/bag_current_rules.py": "408ad05e1851b9a7a6a99d54614145f23d91d9db1e7da806149db13a848746e4",
+    "ls_netontwerp_wizard/bag_download.py": "6a35ec4b1d8851ff22f8c59795145c777ca781f7fc9853116eba2d4afd9748a8",
+    "ls_netontwerp_wizard/batch_editing.py": "15f814f66da47842579ada5de87b94a7ed19856b26ef9535aa1584a7b18b1657",
+    "ls_netontwerp_wizard/cluster_editing_feedback.py": "a091628a0ed855642ceaa59e8bb3eef1211a95de68b4d497440c46fbcc320fc4",
+    "ls_netontwerp_wizard/cluster_editing_guide.py": "3c93961b2b7534706317847df3c06a06d416efd1203890dca326f1f01e2fcabe",
+    "ls_netontwerp_wizard/cluster_management.py": "e0d129f73846fc4f6bfd0f8b1874a7a2bb229add401dd3586c5d025a1299e7f1",
+    "ls_netontwerp_wizard/cluster_paint_dialog.py": "41f2d32b053b5a14a9e30c8cdadb42a4022ef506bf754ee95f154ddc4dfd93c5",
+    "ls_netontwerp_wizard/clustering_diagnostics.py": "2786d58111e44c3fce54a8af1971770c91300020cbe15d44edbae8a3ea2ebdb4",
+    "ls_netontwerp_wizard/clustering_options.py": "89238f18b020e4891ea7cded1291bc225834cce913d127a69e19b8d39ad3775a",
+    "ls_netontwerp_wizard/connection_sources.py": "ebebad3dc98d1d71ad443bb6e3dc72336b674d353c50c76d53d678cba62192c8",
+    "ls_netontwerp_wizard/connection_sources_page.py": "86136bc2674b0731ebf68047dff3f0065e7e19cc6e3ed8f9f542d701f2df7203",
+    "ls_netontwerp_wizard/current_edit_metadata.py": "b17b68260973001a9321f0ab373fe6c39d10294110063b380290618648180f46",
+    "ls_netontwerp_wizard/current_inputs.py": "3feb86f6c0cd3032f5095eee90b3f13d2f3e96ee32a6a583cd45bfcc7a8b3273",
+    "ls_netontwerp_wizard/current_presets.py": "95a04e36f7ef4b5f2d24473efc2b4b66b0829a88ff23caa4ddc90c2e228203a2",
+    "ls_netontwerp_wizard/current_spatial_lookup.py": "96cc25d394ee2944a8c2a29f7adaa9c0e2c38e582f919961042706e7fd728982",
+    "ls_netontwerp_wizard/dashboard_dialog.py": "e5d6a6d451f377d654c874bc4457faca0d88cf4f7e96069af10c7f9b5c9599c8",
+    "ls_netontwerp_wizard/dashboard_warning_dialog.py": "3cb9b09ae1f6453ca5ec6aab905130853f3bbcc68771b439acef717e93375725",
+    "ls_netontwerp_wizard/design_rate_profiles.py": "afacdf93ec1f0c7b74469a7d2c990eff9cb4dc65e99adb8c165f30a10ae30fb9",
+    "ls_netontwerp_wizard/dialog.py": "9ceea5823f55eb5dabbb87e69967741f8467b787ac89856d396323b53f99884a",
+    "ls_netontwerp_wizard/existing_group_trace.py": "17cdca5685fa709a87c83105cd4cab36ffb8b30068a61772fec361a3033fa8a5",
+    "ls_netontwerp_wizard/existing_locked_clustering.py": "6439b659a6ebe95191908de408af43cd6d36629a3185b1e4c8b8dcd26db9dcee",
+    "ls_netontwerp_wizard/existing_residual_circuits.py": "200de799b0e5b381eddd18563f2992abad6e828da177f7b170fb46d0dabe664a",
+    "ls_netontwerp_wizard/existing_station_retention.py": "4be7479b88b9aca197ca688f8654fb00f326e0340c5a885df40f4e17ff214b70",
+    "ls_netontwerp_wizard/generate_existing_station_control.py": "2f2541ddf962e483f5c1642f26e98d3fd966437d0235dd41dc4e25e65a63baa5",
+    "ls_netontwerp_wizard/historical_terminals.py": "9c38c473fd21380ac828e6fcd0635cfa493011965210f040c77bab1654f52e3d",
+    "ls_netontwerp_wizard/kader_20.py": "6893dd22afe4072dddc6b77ba1c7d548cd8cb5402ef607d78e86dcaad2b27c9f",
+    "ls_netontwerp_wizard/layout_repairs.py": "d23908c348d7b1d784ebc2b320fd6322c53d39cd573fa7377bfedeb45dc3a732",
+    "ls_netontwerp_wizard/lovion_panel.py": "3ec2a20a444df500150dd958142e26f9b0013dd8df597c2b90186abbc809ed17",
+    "ls_netontwerp_wizard/lovion_session.py": "4c87f1e642acdd54f725640b582c907ea0b8cdc05330101905faeecdca17feda",
+    "ls_netontwerp_wizard/manual_newbuild.py": "165b9e26fd6dc431fed3ae14246d2ba22ad02fc8a74d8903f7921465d3c3160f",
+    "ls_netontwerp_wizard/network_repair.py": "85081ed59f54566e6b80999738669df9426654d27c20c661ae3207d455359bbc",
+    "ls_netontwerp_wizard/new_feeder_validation.py": "0e92c92fb2cfdce68ada772acda0ca434cd65e7a073c6ae7444b682d158b6d49",
+    "ls_netontwerp_wizard/plan_area_drawing.py": "a8941376d97081366cbb722eec501c52193b423d61e1b054399615eb31550be5",
+    "ls_netontwerp_wizard/planned_direction_design.py": "71006c52d0fde1e74fcae0c238a6c4da5d357e8ad01be4fc012dd5d855e8e272",
+    "ls_netontwerp_wizard/planned_feeder_network.py": "1b1d40efa4ce369e2f9fab069a40f60cb5614aaf7fe16ced814409adc1bf1578",
+    "ls_netontwerp_wizard/plugin.py": "208adf11ce37d06ccd2871411515d2342fd7c88cc054a70828329983a9f817af",
+    "ls_netontwerp_wizard/project_presentation.py": "4d7920ee89a25f6c852d9adb3a04e96e2966a5ae8c70f44f9811378a2604b2ec",
+    "ls_netontwerp_wizard/provider.py": "40cb3d1eeb8aad610c6323c3134df113f19c73402c8b2e2069ff9cad8ea57254",
+    "ls_netontwerp_wizard/repeated_correction_fix.py": "64db26a3671a94ba8e167f9217308e1f326c5ef9f22d2e21eb8ad765f0c6b927",
+    "ls_netontwerp_wizard/retention_schema.py": "f8f1ac30fea7315d40cb006c85b43295620fc2e2c8285a573523aa30dfd055e8",
+    "ls_netontwerp_wizard/reuse_first_routing.py": "b9e10560f6665455ef17156e1097893306b70f798245d76375dec382910810fe",
+    "ls_netontwerp_wizard/review_retention.py": "152266f90e1225e05f5505e6c6ab0b29182fa2c663002611b173fcbfcf59e617",
+    "ls_netontwerp_wizard/schema_dxf.py": "63650eabaac28bbc1c19d5a37aa7e9f9ed3fb73e5bc3d6a53d9f287b169e0a75",
+    "ls_netontwerp_wizard/schema_linking.py": "96959f74f7026e60bb2c4f348e8e00c5c70e671d410fe53e5ba64f732f18e4b4",
+    "ls_netontwerp_wizard/scope_contrast_colors.py": "83c4ce8531849921edbf9042bbf04dfc1eefdd061d0b1ccf1f499408d82bc96e",
+    "ls_netontwerp_wizard/scope_layout_page.py": "3cc22fa4c084504072490e7f718db7d88396f15543f3cb52e74a92cbac83bd1f",
+    "ls_netontwerp_wizard/station_name_csv.py": "abb286861f14bafbc128c785ebbff6ba861a639ea9305a4297031abb06ee778e",
+    "ls_netontwerp_wizard/station_policy.py": "93a34f659e090d0563d70018b7bd42a0e7020c3271bb4159025bd6bb1287603c",
+    "ls_netontwerp_wizard/station_symbology.py": "760aa51039d6e5d37b573f8900046189894e52be550e7ba86efbe932aa7fcfe0",
+    "ls_netontwerp_wizard/themed_dialog.py": "cb5eeff6df53b9dbd86d687c5268ee1df145a6fa6edaf6d56c85b098180ec66a",
+    "ls_netontwerp_wizard/ui_theme.py": "34bedd0ccdf8ad6616ed501874707f84d35c46ab585ada02320c6ff23727c8ea",
+    "ls_netontwerp_wizard/workflow.py": "33b3a5207002d3b5335d67bc29ecefde56cfbfa78ac3063bb240eb71f419f7a3",
+    "ls_netontwerp_wizard/zero_current_page.py": "3584372edb69358b494b4772c1687915f43b8adc33b682f6626989dea0ad61cb"
+  },
+  "harness_sha256": {
+    "ls_netontwerp_wizard/test_cluster_editing_feedback.py": "55c70986bcee0a45bb650cc3ddc7a84933904c0b5da3491ea674481974d85ca1",
+    "ls_netontwerp_wizard/test_compact_balance_equivalence.py": "2e1f0a4bb76aaaf57d6d300b8aed186d33d40cd49625db9dd63aeab0c3ef0827",
+    "ls_netontwerp_wizard/test_performance_integration.py": "03e9233ccd2aa78388161cd41a21b09d6f1c3c6182998186f01a55e181314b57",
+    "ls_netontwerp_wizard/test_clustering_options_recovery.py": "e409aadd68986420b5020b93809b588c8bf670f9615723ac9c9723cce585811e",
+    "ls_netontwerp_wizard/test_usability_integration.py": "1232ac827440ec3f12cf2236dcaff57f955ca1e4a87cf518e5527661576abf77",
+    "ls_netontwerp_wizard/test_cluster_editor_interaction.py": "9fa0475afca9fe2f8749218a0c9397148df520ceab1eaa1ca7f03606736399c0"
+  },
+  "supporting_log_sha256": {
+    "options_recovery.log": "fffecce54d23167030ef1922fc47342f992804b3ab1acf45651d398f572109ab",
+    "test_clustering_options_offline.log": "953627c115cce470b2ef6d7f372353531fee0c10529e6235dc378beba05e309c",
+    "test_clustering_options_offline_network.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "test_cluster_feedback_status_offline.log": "62ccf11c560a79cf1009187c30d14c24ab5d86f38921b416ca61364d007254c0",
+    "test_cluster_feedback_status_offline_network.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "performance/solver_tests.log": "b7770234498290787e7fd6abad1ad5e3391edb92d5acbc0272e25757f38b9a3c"
+  },
+  "limitations": [
+    "Native QGIS/Qt offscreen on Linux; no new successful full QGIS Desktop, Windows or Citrix/Lovion run is claimed. Earlier Desktop startup also failed before plugin loading; environment rebuilding was not repeated.",
+    "Online OSM/BAG requests were not part of final validation. An unused partial OSM cache contained 40 tiles and remained identical before and after the full runs.",
+    "Design-current implementation was unchanged in v1.33.15. Its three real-data recalculations verify settings refresh and exact restoration; their durations are not an old/new speed comparison.",
+    "File-write failures were injected on copied data to test transaction recovery. Original input files/projects were never overwritten.",
+    "This report contains compact results and audit hashes, not the long diagnostic feature-ID lists or project coordinates from the raw local logs."
+  ]
+}
